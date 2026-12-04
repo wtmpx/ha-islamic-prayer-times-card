@@ -10,6 +10,19 @@ A production-ready custom Home Assistant Lovelace card built with **TypeScript +
 
 ---
 
+## Screenshots
+
+| Horizontal Layout (English) | Horizontal Layout (Arabic · RTL) |
+| :---: | :---: |
+| ![Horizontal English Light](images/screenshots/horizontal-en-light.png) | ![Horizontal Arabic RTL Light](images/screenshots/horizontal-ar-rtl-light.png) |
+
+<p align="center">
+  <strong>Vertical Layout</strong><br>
+  <img src="images/screenshots/vertical-en-light.png" alt="Vertical English Light" width="460" />
+</p>
+
+---
+
 ## Features
 
 - **Horizontal Landscape Layout (Default) + Vertical Flip Option**: Displays prayer times in a compact horizontal strip beneath a clean atmospheric hero countdown (similar in footprint to landscape dashboard cards like `energy-sky-card`), with a `layout: horizontal | vertical` option in both YAML and the Visual Editor.
