@@ -4,6 +4,8 @@
 [![GitHub Release](https://img.shields.io/github/v/release/wtmpx/ha-islamic-prayer-times-card)](https://github.com/wtmpx/ha-islamic-prayer-times-card/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+> **Note:** This card was created by **Google AGY (Google Antigravity)**.
+
 A production-ready custom Home Assistant Lovelace card built with **TypeScript + Lit** featuring a sleek **horizontal landscape layout** (with a one-click toggle to flip to a vertical list), live countdown timer, progress bar, native Hijri calendar, automatic Islamic season/event themes, customizable event backgrounds, and a full Visual UI Editor.
 
 ---
