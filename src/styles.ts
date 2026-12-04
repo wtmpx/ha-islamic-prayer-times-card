@@ -260,7 +260,7 @@ export const cardStyles = css`
     justify-content: center;
     text-align: center;
     gap: 5px;
-    padding: 10px 6px;
+    padding: 10px 4px;
     border-radius: calc(var(--ipt-radius) * 0.72);
     background: var(--ipt-row-bg);
     border: 1px solid var(--ipt-row-border);
@@ -303,13 +303,13 @@ export const cardStyles = css`
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 3px;
     max-width: 100%;
     color: var(--ipt-text-secondary);
   }
 
   .tile-header ha-icon {
-    --mdc-icon-size: 16px;
+    --mdc-icon-size: 14px;
     flex-shrink: 0;
   }
 
@@ -319,10 +319,10 @@ export const cardStyles = css`
   }
 
   .tile-name {
-    font-size: calc(clamp(0.72rem, 2.2cqi, 0.86rem) * var(--ipt-font-scale));
+    font-size: calc(clamp(0.66rem, 1.9cqi, 0.82rem) * var(--ipt-font-scale));
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.015em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

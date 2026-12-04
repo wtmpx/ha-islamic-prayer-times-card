@@ -898,7 +898,7 @@ function e(e,t,a,i){var r,n=arguments.length,s=n<3?t:null===i?i=Object.getOwnPro
     justify-content: center;
     text-align: center;
     gap: 5px;
-    padding: 10px 6px;
+    padding: 10px 4px;
     border-radius: calc(var(--ipt-radius) * 0.72);
     background: var(--ipt-row-bg);
     border: 1px solid var(--ipt-row-border);
@@ -941,13 +941,13 @@ function e(e,t,a,i){var r,n=arguments.length,s=n<3?t:null===i?i=Object.getOwnPro
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 3px;
     max-width: 100%;
     color: var(--ipt-text-secondary);
   }
 
   .tile-header ha-icon {
-    --mdc-icon-size: 16px;
+    --mdc-icon-size: 14px;
     flex-shrink: 0;
   }
 
@@ -957,10 +957,10 @@ function e(e,t,a,i){var r,n=arguments.length,s=n<3?t:null===i?i=Object.getOwnPro
   }
 
   .tile-name {
-    font-size: calc(clamp(0.72rem, 2.2cqi, 0.86rem) * var(--ipt-font-scale));
+    font-size: calc(clamp(0.66rem, 1.9cqi, 0.82rem) * var(--ipt-font-scale));
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.015em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1614,4 +1614,4 @@ function e(e,t,a,i){var r,n=arguments.length,s=n<3?t:null===i?i=Object.getOwnPro
           ${"vertical"===t?this._renderVerticalContent(h,c,u,p,m,o):this._renderHorizontalContent(h,c,u,p,m,o)}
         </div>
       </ha-card>
-    `}}ht.styles=nt,e([he({attribute:!1})],ht.prototype,"hass",void 0),e([pe()],ht.prototype,"_config",void 0),e([pe()],ht.prototype,"_now",void 0),customElements.get(_e)||customElements.define(_e,ht),window.customCards=window.customCards||[],window.customCards.some(e=>e.type===_e)||window.customCards.push({type:_e,name:"Islamic Prayer Times Card",description:"Horizontal or vertical prayer times card with live countdown, Hijri calendar, automatic HA language & RTL support, Islamic event themes, and custom backgrounds.",preview:!0,documentationURL:"https://github.com/wtmpx/ha-islamic-prayer-times-card"}),console.info("%c ISLAMIC-PRAYER-TIMES-CARD %c v1.0.0 ","color: #ffffff; background: #1c2541; font-weight: 700; padding: 2px 6px; border-radius: 4px 0 0 4px;","color: #1c2541; background: #f6d365; font-weight: 700; padding: 2px 6px; border-radius: 0 4px 4px 0;");export{ht as IslamicPrayerTimesCard};
+    `}}ht.styles=nt,e([he({attribute:!1})],ht.prototype,"hass",void 0),e([pe()],ht.prototype,"_config",void 0),e([pe()],ht.prototype,"_now",void 0),customElements.get(_e)||customElements.define(_e,ht),window.customCards=window.customCards||[],window.customCards.some(e=>e.type===_e)||window.customCards.push({type:_e,name:"Islamic Prayer Times Card",description:"Horizontal or vertical prayer times card with live countdown, Hijri calendar, automatic HA language & RTL support, Islamic event themes, and custom backgrounds.",preview:!0,documentationURL:"https://github.com/wtmpx/ha-islamic-prayer-times-card"}),console.info("%c ISLAMIC-PRAYER-TIMES-CARD %c v1.0.1 ","color: #ffffff; background: #1c2541; font-weight: 700; padding: 2px 6px; border-radius: 4px 0 0 4px;","color: #1c2541; background: #f6d365; font-weight: 700; padding: 2px 6px; border-radius: 0 4px 4px 0;");export{ht as IslamicPrayerTimesCard};
