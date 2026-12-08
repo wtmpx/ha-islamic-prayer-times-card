@@ -4,7 +4,7 @@ import {
   PrayerKey,
 } from './types.js';
 
-export const CARD_VERSION = '1.0.1';
+export const CARD_VERSION = '1.1.0';
 export const CARD_TAG = 'islamic-prayer-times-card';
 export const EDITOR_TAG = 'islamic-prayer-times-card-editor';
 
@@ -165,6 +165,19 @@ export const ISLAMIC_EVENT_IDS: readonly IslamicEventId[] = [
   'islamic_new_year',
 ] as const;
 
+export interface DefaultBackgroundVariant {
+  id: string;
+  label: string;
+  filename: string;
+}
+
+export const DEFAULT_BACKGROUND_VARIANTS: readonly DefaultBackgroundVariant[] = [
+  { id: 'classic', label: 'Classic Mosque', filename: 'default.webp' },
+  { id: 'arch', label: 'Courtyard Arch', filename: 'default_arch.webp' },
+  { id: 'desert', label: 'Desert Oasis', filename: 'default_desert.webp' },
+  { id: 'geometric', label: 'Geometric', filename: 'default_geometric.webp' },
+] as const;
+
 export const DEFAULT_CONFIG: Omit<Required<IslamicPrayerTimesCardConfig>, 'title'> & {
   title?: string;
 } = {
@@ -185,8 +198,9 @@ export const DEFAULT_CONFIG: Omit<Required<IslamicPrayerTimesCardConfig>, 'title
   hijri_offset: 0,
   preview_event: 'auto',
   overlay_opacity: 0.55,
-  overlay_style: 'dark',
+  overlay_style: 'auto',
   font_scale: 1,
   backgrounds: {},
+  backgrounds_dark: {},
   compact: false,
 };

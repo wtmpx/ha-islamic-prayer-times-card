@@ -29,7 +29,8 @@ export type LanguageOption = 'auto' | SupportedLocale;
 export type PreviewEventOption = 'auto' | IslamicEventId;
 export type TimeFormatOption = 'auto' | '12h' | '24h';
 export type CountdownFormatOption = 'hh:mm:ss' | 'hh:mm';
-export type OverlayStyleOption = 'dark' | 'light';
+export type OverlayStyleOption = 'auto' | 'dark' | 'light';
+export type ResolvedOverlayStyle = 'dark' | 'light';
 
 export interface PrayerEntitiesConfig {
   fajr?: string;
@@ -72,6 +73,7 @@ export interface IslamicPrayerTimesCardConfig {
   overlay_style?: OverlayStyleOption;
   font_scale?: number;
   backgrounds?: EventBackgroundsConfig;
+  backgrounds_dark?: EventBackgroundsConfig;
   compact?: boolean;
 }
 
@@ -96,11 +98,18 @@ export interface HassConfig {
   time_zone?: string;
 }
 
+export interface HassThemes {
+  darkMode?: boolean;
+  default_theme?: string;
+  default_dark_theme?: string;
+}
+
 export interface HomeAssistant {
   states: Record<string, HassEntity | undefined>;
   config: HassConfig;
   locale?: HassLocale;
   language?: string;
+  themes?: HassThemes;
   callService?: (
     domain: string,
     service: string,

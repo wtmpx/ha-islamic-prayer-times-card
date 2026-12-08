@@ -22,7 +22,9 @@ import {
   clampFontScale,
   clampOverlayOpacity,
   formatCustomBackgroundCss,
+  isHassDarkMode,
   resolveEventBackground,
+  resolveOverlayStyle,
 } from '../src/utils/backgrounds.js';
 import { HomeAssistant, IslamicPrayerTimesCardConfig } from '../src/types.js';
 
@@ -298,6 +300,87 @@ describe('Event backgrounds & overlay helpers', () => {
     assert.equal(clampFontScale(0.5), 0.8);
     assert.equal(clampFontScale(1.15), 1.15);
     assert.equal(clampFontScale(2.0), 1.4);
+  });
+
+  it('auto-switches backgrounds and scrim tone based on Home Assistant darkMode', () => {
+    assert.equal(
+      isHassDarkMode({ states: {}, config: {}, themes: { darkMode: true } }),
+      true
+    );
+    assert.equal(
+      isHassDarkMode({ states: {}, config: {}, themes: { darkMode: false } }),
+      false
+    );
+
+    assert.equal(resolveOverlayStyle('auto', true, false), 'dark');
+    assert.equal(resolveOverlayStyle('auto', false, false), 'light');
+    // Built-in dark SVG artwork stays on dark scrim in auto mode even during daytime
+    assert.equal(resolveOverlayStyle('auto', false, true), 'dark');
+    assert.equal(resolveOverlayStyle('light', true, false), 'light');
+    assert.equal(resolveOverlayStyle('dark', false, false), 'dark');
+
+    // Auto Pack: swaps both image and overlay style between light & dark HA themes
+    const lightPack = { default: '/local/prayer-card/light/default.webp' };
+    const darkPack = { default: '/local/prayer-card/dark/default.webp' };
+
+    const dayResolved = resolveEventBackground(
+      'default',
+      lightPack,
+      'auto',
+      darkPack,
+      false
+    );
+    assert.equal(
+      dayResolved.backgroundImage,
+      'url("/local/prayer-card/light/default.webp")'
+    );
+    assert.equal(dayResolved.effectiveOverlayStyle, 'light');
+
+    const nightResolved = resolveEventBackground(
+      'default',
+      lightPack,
+      'auto',
+      darkPack,
+      true
+    );
+    assert.equal(
+      nightResolved.backgroundImage,
+      'url("/local/prayer-card/dark/default.webp")'
+    );
+    assert.equal(nightResolved.effectiveOverlayStyle, 'dark');
+
+    // Single custom image (no dark image): keeps image, flips scrim & text tone in evening
+    const singleDay = resolveEventBackground(
+      'default',
+      { default: '/local/my-mosque.jpg' },
+      'auto',
+      {},
+      false
+    );
+    assert.equal(singleDay.backgroundImage, 'url("/local/my-mosque.jpg")');
+    assert.equal(singleDay.effectiveOverlayStyle, 'light');
+
+    const singleNight = resolveEventBackground(
+      'default',
+      { default: '/local/my-mosque.jpg' },
+      'auto',
+      {},
+      true
+    );
+    assert.equal(singleNight.backgroundImage, 'url("/local/my-mosque.jpg")');
+    assert.equal(singleNight.effectiveOverlayStyle, 'dark');
+
+    // Built-in Ramadan SVG stays dark-scrimmed in auto mode during daytime
+    const builtinRamadanDay = resolveEventBackground(
+      'ramadan',
+      {},
+      'auto',
+      {},
+      false
+    );
+    assert.equal(builtinRamadanDay.isCustom, false);
+    assert.equal(builtinRamadanDay.isThemeNative, false);
+    assert.equal(builtinRamadanDay.effectiveOverlayStyle, 'dark');
   });
 });
 

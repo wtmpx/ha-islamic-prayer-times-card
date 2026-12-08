@@ -21,6 +21,7 @@ import {
 import {
   clampFontScale,
   clampOverlayOpacity,
+  isHassDarkMode,
   resolveEventBackground,
 } from './utils/backgrounds.js';
 import {
@@ -55,6 +56,10 @@ export class IslamicPrayerTimesCard extends LitElement {
   @state() private _now: Date = new Date();
 
   private _timerId?: number;
+  private _darkMediaQuery?: MediaQueryList;
+  private _handleMediaChange = (): void => {
+    this.requestUpdate();
+  };
 
   static styles = cardStyles;
 
@@ -74,7 +79,7 @@ export class IslamicPrayerTimesCard extends LitElement {
       hijri_offset: 0,
       preview_event: 'auto',
       overlay_opacity: 0.55,
-      overlay_style: 'dark',
+      overlay_style: 'auto',
     };
   }
 
@@ -88,6 +93,7 @@ export class IslamicPrayerTimesCard extends LitElement {
       ...config,
       entities: { ...(config.entities ?? {}) },
       backgrounds: { ...(config.backgrounds ?? {}) },
+      backgrounds_dark: { ...(config.backgrounds_dark ?? {}) },
     };
   }
 
@@ -131,11 +137,23 @@ export class IslamicPrayerTimesCard extends LitElement {
     super.connectedCallback();
     this._now = new Date();
     this._startTimer();
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function'
+    ) {
+      this._darkMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      this._darkMediaQuery.addEventListener?.('change', this._handleMediaChange);
+    }
   }
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this._stopTimer();
+    this._darkMediaQuery?.removeEventListener?.(
+      'change',
+      this._handleMediaChange
+    );
+    this._darkMediaQuery = undefined;
   }
 
   private _startTimer(): void {
@@ -510,7 +528,8 @@ export class IslamicPrayerTimesCard extends LitElement {
     const layout = config.layout ?? 'horizontal';
     const countdownFormat = config.countdown_format ?? 'hh:mm:ss';
     const overlayOpacity = clampOverlayOpacity(config.overlay_opacity);
-    const overlayStyle = config.overlay_style ?? 'dark';
+    const overlayStyle = config.overlay_style ?? 'auto';
+    const isDarkMode = isHassDarkMode(this.hass);
     const fontScale = clampFontScale(config.font_scale);
 
     const haLanguage = this.hass?.locale?.language || this.hass?.language;
@@ -525,8 +544,11 @@ export class IslamicPrayerTimesCard extends LitElement {
     const background = resolveEventBackground(
       eventInfo.id,
       config.backgrounds,
-      overlayStyle
+      overlayStyle,
+      config.backgrounds_dark,
+      isDarkMode
     );
+    const effectiveOverlayStyle = background.effectiveOverlayStyle;
     const schedule = computePrayerSchedule(this.hass, config, this._now);
 
     const gregorianStr = formatGregorianDate(this._now, lang.intlLocale);
@@ -546,8 +568,8 @@ export class IslamicPrayerTimesCard extends LitElement {
       'layout-vertical': layout === 'vertical',
       'theme-native': background.isThemeNative,
       'has-media': !background.isThemeNative,
-      'scrim-dark': !background.isThemeNative && overlayStyle === 'dark',
-      'scrim-light': !background.isThemeNative && overlayStyle === 'light',
+      'scrim-dark': !background.isThemeNative && effectiveOverlayStyle === 'dark',
+      'scrim-light': !background.isThemeNative && effectiveOverlayStyle === 'light',
       compact: Boolean(config.compact),
     };
 
@@ -563,7 +585,10 @@ export class IslamicPrayerTimesCard extends LitElement {
     const scrimStyles: Record<string, string> = background.isThemeNative
       ? {}
       : {
-          background: this._buildScrimBackground(overlayOpacity, overlayStyle),
+          background: this._buildScrimBackground(
+            overlayOpacity,
+            effectiveOverlayStyle
+          ),
         };
 
     return html`

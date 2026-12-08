@@ -1,7 +1,9 @@
 import {
   EventBackgroundsConfig,
+  HomeAssistant,
   IslamicEventId,
   OverlayStyleOption,
+  ResolvedOverlayStyle,
 } from '../types.js';
 
 export interface ResolvedBackground {
@@ -13,6 +15,8 @@ export interface ResolvedBackground {
   isCustom: boolean;
   /** Subtle accent hex for event badge/glow; default uses var(--primary-color) */
   accentColor: string;
+  /** Effective dark/light overlay style resolved from config + HA theme dark mode */
+  effectiveOverlayStyle: ResolvedOverlayStyle;
 }
 
 function encodeSvgDataUri(svg: string): string {
@@ -264,34 +268,94 @@ export function formatCustomBackgroundCss(rawValue: string): string {
 }
 
 /**
+ * Detects whether Home Assistant (or the browser as fallback) is currently in dark mode.
+ */
+export function isHassDarkMode(hass?: HomeAssistant): boolean {
+  if (typeof hass?.themes?.darkMode === 'boolean') {
+    return hass.themes.darkMode;
+  }
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function'
+  ) {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  return true;
+}
+
+/**
+ * Resolves 'auto' | 'dark' | 'light' to a concrete 'dark' | 'light' scrim & text tone.
+ * Built-in Islamic event SVGs are dark night/twilight scenes, so in 'auto' mode they
+ * stay on the dark scrim for legibility unless the user explicitly forces 'light'.
+ */
+export function resolveOverlayStyle(
+  overlayStyle: OverlayStyleOption | undefined,
+  isDarkMode: boolean,
+  isBuiltInEventArtwork = false
+): ResolvedOverlayStyle {
+  if (overlayStyle === 'dark' || overlayStyle === 'light') {
+    return overlayStyle;
+  }
+  if (isBuiltInEventArtwork) {
+    return 'dark';
+  }
+  return isDarkMode ? 'dark' : 'light';
+}
+
+/**
  * Resolves the background styling for the active Islamic event.
- * - Uses user-defined backgrounds[eventId] if provided (image URL or CSS gradient).
+ * - Uses user-defined backgrounds_dark[eventId] in dark mode when provided, falling back to backgrounds[eventId].
  * - Falls back to built-in lightweight SVG artwork for all 5 events + default.
- * - Keeps `default` theme-native (respecting --card-background-color) when no custom background is set.
+ * - Keeps `default` theme-native (respecting --ha-card-background / --card-background-color) when no custom background is set.
  */
 export function resolveEventBackground(
   eventId: IslamicEventId,
   backgrounds?: EventBackgroundsConfig,
-  overlayStyle: OverlayStyleOption = 'dark'
+  overlayStyle: OverlayStyleOption = 'auto',
+  backgroundsDark?: EventBackgroundsConfig,
+  isDarkMode = true
 ): ResolvedBackground {
-  const customRaw = backgrounds?.[eventId]?.trim();
-  const accents =
-    overlayStyle === 'light' ? EVENT_ACCENTS_LIGHT : EVENT_ACCENTS_DARK;
+  const customDarkRaw = isDarkMode
+    ? backgroundsDark?.[eventId]?.trim()
+    : undefined;
+  const customRaw = customDarkRaw || backgrounds?.[eventId]?.trim();
 
   if (customRaw) {
+    const effectiveOverlayStyle = resolveOverlayStyle(
+      overlayStyle,
+      isDarkMode,
+      false
+    );
+    const accents =
+      effectiveOverlayStyle === 'light'
+        ? EVENT_ACCENTS_LIGHT
+        : EVENT_ACCENTS_DARK;
     return {
       backgroundImage: formatCustomBackgroundCss(customRaw),
       isThemeNative: false,
       isCustom: true,
       accentColor: accents[eventId] ?? accents.default,
+      effectiveOverlayStyle,
     };
   }
 
+  const isThemeNative = eventId === 'default';
+  const effectiveOverlayStyle = resolveOverlayStyle(
+    overlayStyle,
+    isDarkMode,
+    !isThemeNative
+  );
+  const accents =
+    effectiveOverlayStyle === 'light'
+      ? EVENT_ACCENTS_LIGHT
+      : EVENT_ACCENTS_DARK;
+
   return {
     backgroundImage: BUILTIN_SVGS[eventId] ?? BUILTIN_SVGS.default,
-    isThemeNative: eventId === 'default',
+    isThemeNative,
     isCustom: false,
     accentColor: accents[eventId] ?? accents.default,
+    effectiveOverlayStyle,
   };
 }
 

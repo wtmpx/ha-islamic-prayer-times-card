@@ -9,7 +9,10 @@ export const cardStyles = css`
     container-name: prayer-card;
     --ipt-radius: var(--ha-card-border-radius, 12px);
     --ipt-primary: var(--primary-color, #03a9f4);
-    --ipt-card-bg: var(--card-background-color, #1c1c1c);
+    --ipt-card-bg: var(
+      --ha-card-background,
+      var(--card-background-color, #1c1c1c)
+    );
     --ipt-font-scale: 1;
   }
 

@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import {
+  DEFAULT_BACKGROUND_VARIANTS,
   DEFAULT_CONFIG,
   DEFAULT_ENTITIES,
   EDITOR_TAG,
@@ -25,6 +26,7 @@ import {
 import {
   clampFontScale,
   clampOverlayOpacity,
+  isHassDarkMode,
   resolveEventBackground,
 } from './utils/backgrounds.js';
 import {
@@ -220,6 +222,7 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
       ...config,
       entities: { ...(config.entities ?? {}) },
       backgrounds: { ...(config.backgrounds ?? {}) },
+      backgrounds_dark: { ...(config.backgrounds_dark ?? {}) },
     };
   }
 
@@ -244,6 +247,13 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
 
     if (next.backgrounds && Object.keys(next.backgrounds).length === 0) {
       delete next.backgrounds;
+    }
+
+    if (
+      next.backgrounds_dark &&
+      Object.keys(next.backgrounds_dark).length === 0
+    ) {
+      delete next.backgrounds_dark;
     }
 
     this._config = next;
@@ -281,45 +291,116 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
     this._updateConfig({ overlay_style });
   }
 
-  private _applyBackgroundPack(mode: 'dark' | 'light' | 'builtin'): void {
-    if (mode === 'builtin') {
-      this._updateConfig({
-        backgrounds: {},
-        overlay_style: 'dark',
-        overlay_opacity: 0.55,
-      });
-      return;
-    }
-
-    const base = `/local/prayer-card/${mode}`;
-    const backgrounds: EventBackgroundsConfig = {
-      default: `${base}/default.webp`,
+  private _buildPackUrls(
+    folder: 'dark' | 'light',
+    defaultFilename = 'default.webp'
+  ): EventBackgroundsConfig {
+    const base = `/local/prayer-card/${folder}`;
+    return {
+      default: `${base}/${defaultFilename}`,
       ramadan: `${base}/ramadan.webp`,
       eid_al_fitr: `${base}/eid_al_fitr.webp`,
       hajj: `${base}/hajj.webp`,
       eid_al_adha: `${base}/eid_al_adha.webp`,
       islamic_new_year: `${base}/islamic_new_year.webp`,
     };
+  }
+
+  private _getSelectedDefaultFilename(): string | undefined {
+    const current = this._config?.backgrounds?.default?.trim() ?? '';
+    for (const variant of DEFAULT_BACKGROUND_VARIANTS) {
+      if (current.endsWith(`/${variant.filename}`)) {
+        return variant.filename;
+      }
+    }
+    return undefined;
+  }
+
+  private _applyBackgroundPack(
+    mode: 'auto' | 'dark' | 'light' | 'builtin'
+  ): void {
+    if (mode === 'builtin') {
+      this._updateConfig({
+        backgrounds: {},
+        backgrounds_dark: {},
+        overlay_style: 'auto',
+        overlay_opacity: 0.55,
+      });
+      return;
+    }
+
+    const defaultFilename = this._getSelectedDefaultFilename() ?? 'default.webp';
+
+    if (mode === 'auto') {
+      this._updateConfig({
+        backgrounds: this._buildPackUrls('light', defaultFilename),
+        backgrounds_dark: this._buildPackUrls('dark', defaultFilename),
+        overlay_style: 'auto',
+        overlay_opacity: 0.3,
+      });
+      return;
+    }
 
     this._updateConfig({
-      backgrounds,
+      backgrounds: this._buildPackUrls(mode, defaultFilename),
+      backgrounds_dark: {},
       overlay_style: mode,
       overlay_opacity: mode === 'light' ? 0.25 : 0.35,
     });
   }
 
-  private _handleBackgroundInput(id: IslamicEventId, value: string): void {
+  private _selectDefaultVariant(filename: string): void {
     if (!this._config) return;
     const nextBg: EventBackgroundsConfig = {
       ...(this._config.backgrounds ?? {}),
     };
+    const nextDarkBg: EventBackgroundsConfig = {
+      ...(this._config.backgrounds_dark ?? {}),
+    };
+    const hasDarkPack = Object.values(nextDarkBg).some((v) =>
+      Boolean(v?.trim())
+    );
+    const currentDefault = nextBg.default?.trim() ?? '';
+
+    if (hasDarkPack || (this._config.overlay_style ?? 'auto') === 'auto') {
+      nextBg.default = `/local/prayer-card/light/${filename}`;
+      nextDarkBg.default = `/local/prayer-card/dark/${filename}`;
+      this._updateConfig({
+        backgrounds: nextBg,
+        backgrounds_dark: nextDarkBg,
+        overlay_style: 'auto',
+      });
+      return;
+    }
+
+    const folder: 'dark' | 'light' =
+      currentDefault.includes('/dark/') || this._config.overlay_style === 'dark'
+        ? 'dark'
+        : 'light';
+    nextBg.default = `/local/prayer-card/${folder}/${filename}`;
+    this._updateConfig({ backgrounds: nextBg });
+  }
+
+  private _handleBackgroundInput(
+    id: IslamicEventId,
+    value: string,
+    target: 'default' | 'dark' = 'default'
+  ): void {
+    if (!this._config) return;
+    const source =
+      target === 'dark'
+        ? this._config.backgrounds_dark
+        : this._config.backgrounds;
+    const nextBg: EventBackgroundsConfig = { ...(source ?? {}) };
     const trimmed = value.trim();
     if (trimmed) {
       nextBg[id] = trimmed;
     } else {
       delete nextBg[id];
     }
-    this._updateConfig({ backgrounds: nextBg });
+    this._updateConfig(
+      target === 'dark' ? { backgrounds_dark: nextBg } : { backgrounds: nextBg }
+    );
   }
 
   private _handleEntitiesChanged(
@@ -377,10 +458,22 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
     const customCount = Object.values(this._config.backgrounds ?? {}).filter(
       (v) => Boolean(v?.trim())
     ).length;
+    const darkCount = Object.values(this._config.backgrounds_dark ?? {}).filter(
+      (v) => Boolean(v?.trim())
+    ).length;
     const bgLabel =
-      customCount > 0 ? `${customCount} custom` : 'Built-in artwork';
+      customCount > 0 && darkCount > 0
+        ? 'Auto light/dark pack'
+        : customCount > 0
+        ? `${customCount} custom`
+        : darkCount > 0
+        ? `${darkCount} dark custom`
+        : 'Built-in artwork';
+    const overlayStyle = this._config.overlay_style ?? 'auto';
     const scrim =
-      (this._config.overlay_style ?? 'dark') === 'light'
+      overlayStyle === 'auto'
+        ? 'Auto scrim'
+        : overlayStyle === 'light'
         ? 'Light scrim'
         : 'Dark scrim';
     const opacity = `${Math.round(
@@ -723,13 +816,23 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
                       <div class="pill-row">
                         <button
                           type="button"
+                          class="pill-btn ${overlayStyle === 'auto'
+                            ? 'active'
+                            : ''}"
+                          @click=${() => this._setOverlayStyle('auto')}
+                        >
+                          <ha-icon icon="mdi:theme-light-dark"></ha-icon>
+                          Auto (Follow HA)
+                        </button>
+                        <button
+                          type="button"
                           class="pill-btn ${overlayStyle === 'dark'
                             ? 'active'
                             : ''}"
                           @click=${() => this._setOverlayStyle('dark')}
                         >
                           <ha-icon icon="mdi:weather-night"></ha-icon>
-                          Dark Scrim (Light Text)
+                          Dark
                         </button>
                         <button
                           type="button"
@@ -739,7 +842,7 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
                           @click=${() => this._setOverlayStyle('light')}
                         >
                           <ha-icon icon="mdi:weather-sunny"></ha-icon>
-                          Light Scrim (Dark Text)
+                          Light
                         </button>
                       </div>
                     </div>
@@ -764,6 +867,14 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
                         <button
                           type="button"
                           class="pill-btn"
+                          @click=${() => this._applyBackgroundPack('auto')}
+                        >
+                          <ha-icon icon="mdi:theme-light-dark"></ha-icon>
+                          Auto Pack
+                        </button>
+                        <button
+                          type="button"
+                          class="pill-btn"
                           @click=${() => this._applyBackgroundPack('dark')}
                         >
                           <ha-icon icon="mdi:moon-waning-crescent"></ha-icon>
@@ -783,14 +894,35 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
                           @click=${() => this._applyBackgroundPack('builtin')}
                         >
                           <ha-icon icon="mdi:restore"></ha-icon>
-                          Built-in Artwork
+                          Built-in
                         </button>
                       </div>
                       <p class="helper-text">
-                        Presets fill <code>/local/prayer-card/dark|light/*.webp</code>
-                        (1000×500 px 2:1 WebP). You can also paste any image URL
-                        or CSS gradient per event below.
+                        <strong>Auto Pack</strong> switches between
+                        <code>/local/prayer-card/light/*.webp</code> and
+                        <code>/dark/*.webp</code> with Home Assistant's theme.
                       </p>
+                    </div>
+
+                    <div class="sub-group">
+                      <div class="field-label">Everyday Default Artwork</div>
+                      <div class="pill-row">
+                        ${DEFAULT_BACKGROUND_VARIANTS.map((variant) => {
+                          const isSelected =
+                            this._getSelectedDefaultFilename() ===
+                            variant.filename;
+                          return html`
+                            <button
+                              type="button"
+                              class="pill-btn ${isSelected ? 'active' : ''}"
+                              @click=${() =>
+                                this._selectDefaultVariant(variant.filename)}
+                            >
+                              ${variant.label}
+                            </button>
+                          `;
+                        })}
+                      </div>
                     </div>
 
                     <div class="bg-list">
@@ -799,7 +931,9 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
                         const resolved = resolveEventBackground(
                           id,
                           config.backgrounds,
-                          overlayStyle
+                          overlayStyle,
+                          config.backgrounds_dark,
+                          isHassDarkMode(this.hass)
                         );
                         return html`
                           <div class="bg-row">
@@ -827,13 +961,79 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
                               ) =>
                                 this._handleBackgroundInput(
                                   id,
-                                  ev.detail.value.url ?? ''
+                                  ev.detail.value.url ?? '',
+                                  'default'
                                 )}
                             ></ha-form>
                           </div>
                         `;
                       })}
                     </div>
+
+                    <details class="dark-bg-details">
+                      <summary class="dark-bg-summary">
+                        <span>Optional: Dark-Mode Background Overrides</span>
+                        ${Object.values(config.backgrounds_dark ?? {}).filter(
+                          (v) => Boolean(v?.trim())
+                        ).length > 0
+                          ? html`<span class="dark-bg-badge">
+                              ${Object.values(
+                                config.backgrounds_dark ?? {}
+                              ).filter((v) => Boolean(v?.trim())).length}
+                              set
+                            </span>`
+                          : nothing}
+                      </summary>
+                      <p class="helper-text">
+                        Only needed if you want different images when Home
+                        Assistant is in dark mode. Leave blank to reuse the main
+                        image above with a dark scrim.
+                      </p>
+                      <div class="bg-list dark-bg-list">
+                        ${ISLAMIC_EVENT_IDS.map((id) => {
+                          const val = config.backgrounds_dark?.[id] ?? '';
+                          const resolved = resolveEventBackground(
+                            id,
+                            config.backgrounds_dark,
+                            'dark',
+                            undefined,
+                            true
+                          );
+                          return html`
+                            <div class="bg-row">
+                              <div
+                                class="bg-swatch"
+                                title=${`${EVENT_LABELS[id].description} (Dark)`}
+                                style=${styleMap({
+                                  'background-image': resolved.backgroundImage,
+                                })}
+                              ></div>
+                              <ha-form
+                                class="bg-input"
+                                .hass=${this.hass}
+                                .data=${{ url: val }}
+                                .schema=${[
+                                  {
+                                    name: 'url',
+                                    label: `${EVENT_LABELS[id].description} (Dark)`,
+                                    selector: { text: {} },
+                                  },
+                                ]}
+                                .computeLabel=${this._computeLabel}
+                                @value-changed=${(
+                                  ev: CustomEvent<{ value: { url?: string } }>
+                                ) =>
+                                  this._handleBackgroundInput(
+                                    id,
+                                    ev.detail.value.url ?? '',
+                                    'dark'
+                                  )}
+                              ></ha-form>
+                            </div>
+                          `;
+                        })}
+                      </div>
+                    </details>
                   </div>
                 `
               : nothing}
@@ -1169,6 +1369,38 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
     .bg-input {
       flex: 1;
       width: 100%;
+    }
+
+    .dark-bg-details {
+      border: 1px solid var(--divider-color);
+      border-radius: 10px;
+      padding: 8px 12px;
+      background: var(--secondary-background-color, transparent);
+    }
+
+    .dark-bg-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--primary-text-color);
+      user-select: none;
+    }
+
+    .dark-bg-badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      color: var(--primary-color);
+      background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.14);
+    }
+
+    .dark-bg-list {
+      margin-top: 10px;
     }
 
     /* Outlined Expansion Panels */

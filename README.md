@@ -111,20 +111,31 @@ countdown_format: hh:mm:ss # hh:mm:ss | hh:mm
 language: auto # auto (follows HA) | en | ar | tr | ms | id | ur | fr | de
 hijri_offset: 0 # -2 to +2 days
 preview_event: auto # auto | default | ramadan | eid_al_fitr | hajj | eid_al_adha | islamic_new_year
-overlay_opacity: 0.35 # 0.0 to 1.0 (0.30–0.45 recommended for the bundled Material Design packs)
-overlay_style: dark # dark (for images/dark/) | light (for images/light/)
+overlay_opacity: 0.30 # 0.0 to 1.0 (0.25–0.35 recommended for the bundled Material Design packs)
+overlay_style: auto # auto (follows HA light/dark) | dark | light
 font_scale: 1 # 0.8 to 1.4 (font size multiplier)
 compact: false
 
 # Optional: Custom image URLs or CSS gradients for each Islamic event
-# Copy `images/dark/` or `images/light/` into `config/www/prayer-card/`
+# Copy `images/light/` and `images/dark/` into `config/www/prayer-card/`
+# For automatic light/dark switching, put light paths in `backgrounds` and dark paths in `backgrounds_dark`
 backgrounds:
-  default: /local/prayer-card/default.webp
-  ramadan: /local/prayer-card/ramadan.webp
-  eid_al_fitr: /local/prayer-card/eid_al_fitr.webp
-  hajj: /local/prayer-card/hajj.webp
-  eid_al_adha: /local/prayer-card/eid_al_adha.webp
-  islamic_new_year: /local/prayer-card/islamic_new_year.webp
+  default: /local/prayer-card/light/default.webp # or default_arch.webp | default_desert.webp | default_geometric.webp
+  ramadan: /local/prayer-card/light/ramadan.webp
+  eid_al_fitr: /local/prayer-card/light/eid_al_fitr.webp
+  hajj: /local/prayer-card/light/hajj.webp
+  eid_al_adha: /local/prayer-card/light/eid_al_adha.webp
+  islamic_new_year: /local/prayer-card/light/islamic_new_year.webp
+
+# Optional: Dark-mode background overrides (only needed if you want different images in HA Dark Mode;
+# if omitted, `overlay_style: auto` reuses `backgrounds` with a dark scrim and white text)
+backgrounds_dark:
+  default: /local/prayer-card/dark/default.webp
+  ramadan: /local/prayer-card/dark/ramadan.webp
+  eid_al_fitr: /local/prayer-card/dark/eid_al_fitr.webp
+  hajj: /local/prayer-card/dark/hajj.webp
+  eid_al_adha: /local/prayer-card/dark/eid_al_adha.webp
+  islamic_new_year: /local/prayer-card/dark/islamic_new_year.webp
 
 # Optional: Override any auto-detected entity ID
 entities:
@@ -160,20 +171,24 @@ entities:
 | `hijri_offset` | `number` | `0` | Shift the calculated Hijri date by `-2` to `+2` days for local moon sightings. |
 | `preview_event` | `string` | `auto` | Preview any event theme at any time: `auto`, `default`, `ramadan`, `eid_al_fitr`, `hajj`, `eid_al_adha`, `islamic_new_year`. |
 | `overlay_opacity` | `number` | `0.55` | Opacity (`0`–`1`) of the readability scrim layered over event/custom backgrounds. |
-| `overlay_style` | `string` | `dark` | Scrim tone: `dark` (dark gradient with white text) or `light` (light gradient with dark text). |
+| `overlay_style` | `string` | `auto` | Scrim tone: `auto` (follows Home Assistant Light/Dark mode), `dark` (dark gradient with white text), or `light` (light gradient with dark text). |
 | `font_scale` | `number` | `1` | Font size multiplier (`0.8`–`1.4`, step `0.05`) scaling all text proportionally. |
 | `backgrounds` | `object` | `{}` | Custom image URL or CSS gradient per event key (`default`, `ramadan`, `eid_al_fitr`, `hajj`, `eid_al_adha`, `islamic_new_year`). |
+| `backgrounds_dark` | `object` | `{}` | Optional dark-mode image URL or CSS gradient overrides used when Home Assistant is in Dark Mode (falls back to `backgrounds` with a dark scrim when omitted). |
 | `compact` | `boolean` | `false` | Reduced padding and tighter spacing for compact dashboards. |
 
 ---
 
 ## Included Material Design Event Background Packs (Dark & Light)
 
-This repository includes **two matching sets** of 6 custom **Google Material Design 3** flat-layered illustrations — one tailored for **Dark Mode** ([`images/dark/`](images/dark/)) and one tailored for **Light / White Mode** ([`images/light/`](images/light/)) — all pre-optimized to **1000 × 500 px (2:1) WebP** (`11–16 KB` each) with an uncluttered left sky for the horizontal countdown layout:
+This repository includes **two matching sets** of **9 custom Google Material Design 3** flat-layered illustrations — one tailored for **Dark Mode** ([`images/dark/`](images/dark/)) and one tailored for **Light / White Mode** ([`images/light/`](images/light/)) — all pre-optimized to **1000 × 500 px (2:1) WebP** with an uncluttered left sky for the horizontal countdown layout (including **4 everyday default styles** + **5 Islamic events**):
 
-| Event Key | Dark Theme (`images/dark/`) | Light Theme (`images/light/`) |
+| Event / Style Key | Dark Theme (`images/dark/`) | Light Theme (`images/light/`) |
 | :--- | :---: | :---: |
-| **`default`** (Everyday) | ![Default Dark](images/dark/default.webp) | ![Default Light](images/light/default.webp) |
+| **`default`** (Classic Mosque) | ![Default Dark](images/dark/default.webp) | ![Default Light](images/light/default.webp) |
+| **`default_arch`** (Courtyard Arch) | ![Courtyard Arch Dark](images/dark/default_arch.webp) | ![Courtyard Arch Light](images/light/default_arch.webp) |
+| **`default_desert`** (Desert Oasis) | ![Desert Oasis Dark](images/dark/default_desert.webp) | ![Desert Oasis Light](images/light/default_desert.webp) |
+| **`default_geometric`** (Geometric) | ![Geometric Dark](images/dark/default_geometric.webp) | ![Geometric Light](images/light/default_geometric.webp) |
 | **`ramadan`** (1–30 Ramadan) | ![Ramadan Dark](images/dark/ramadan.webp) | ![Ramadan Light](images/light/ramadan.webp) |
 | **`eid_al_fitr`** (1–3 Shawwal) | ![Eid al-Fitr Dark](images/dark/eid_al_fitr.webp) | ![Eid al-Fitr Light](images/light/eid_al_fitr.webp) |
 | **`hajj`** (1–9 Dhu al-Hijjah) | ![Hajj Dark](images/dark/hajj.webp) | ![Hajj Light](images/light/hajj.webp) |
@@ -182,8 +197,9 @@ This repository includes **two matching sets** of 6 custom **Google Material Des
 
 ### Using the Included Backgrounds
 
-- **For Home Assistant Dark Theme**: Copy `images/dark/` to `config/www/prayer-card/`, keep `overlay_style: dark` and set `overlay_opacity: 0.30`–`0.45`.
-- **For Home Assistant Light / White Theme**: Copy `images/light/` to `config/www/prayer-card/`, set `overlay_style: light` and `overlay_opacity: 0.20`–`0.35` so the card uses crisp dark text and rich light-mode accents.
+- **For Home Assistant Auto Theme (Recommended)**: Copy both `images/light/` and `images/dark/` to `config/www/prayer-card/` and click **Auto Pack** in the Visual Editor (and pick any of the 4 everyday styles under **Everyday Default Artwork**). The card automatically swaps images, scrim, and text tone when Home Assistant switches between Light and Dark mode.
+- **For Home Assistant Dark Theme only**: Copy `images/dark/` to `config/www/prayer-card/dark/`, select **Dark Pack** (`overlay_style: dark`, `overlay_opacity: 0.30`–`0.45`).
+- **For Home Assistant Light / White Theme only**: Copy `images/light/` to `config/www/prayer-card/light/`, select **Light Pack** (`overlay_style: light`, `overlay_opacity: 0.20`–`0.35`).
 
 ### Bring Your Own Custom Images
 
