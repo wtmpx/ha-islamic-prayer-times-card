@@ -231,6 +231,12 @@ pnpm watch
 
 ---
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for the full release history.
+
+---
+
 ## License
 
 MIT License — see [LICENSE](LICENSE) for details.
