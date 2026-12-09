@@ -4,7 +4,7 @@ All notable changes to the **Islamic Prayer Times Card** for Home Assistant are 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-09
 
 ### Added
 - **Structured `sections:` & `theme:` configuration**:
@@ -70,7 +70,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Built-in lightweight SVG event artwork plus bundled Material Design 3 Light & Dark WebP background packs (`images/light/` and `images/dark/`).
 - Full Visual UI Editor with live preview pills, scrim controls, font scaling, and compact mode.
 
-[Unreleased]: https://github.com/wtmpx/ha-islamic-prayer-times-card/compare/v1.1.0...HEAD
+[1.2.0]: https://github.com/wtmpx/ha-islamic-prayer-times-card/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/wtmpx/ha-islamic-prayer-times-card/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/wtmpx/ha-islamic-prayer-times-card/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/wtmpx/ha-islamic-prayer-times-card/releases/tag/v1.0.0

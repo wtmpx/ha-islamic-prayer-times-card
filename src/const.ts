@@ -4,7 +4,7 @@ import {
   PrayerKey,
 } from './types.js';
 
-export const CARD_VERSION = '1.1.0';
+export const CARD_VERSION = '1.2.0';
 export const CARD_TAG = 'islamic-prayer-times-card';
 export const EDITOR_TAG = 'islamic-prayer-times-card-editor';
 
