@@ -4,6 +4,31 @@ All notable changes to the **Islamic Prayer Times Card** for Home Assistant are 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Structured `sections:` & `theme:` configuration**:
+  - Reorganized card configuration into `sections.header`, `sections.countdown`, `sections.prayers`, `sections.footer`, and `theme` while keeping legacy flat `v1.0.x`/`v1.1.0` YAML keys fully supported with lossless Visual Editor migration.
+  - Added independent section enable/disable switches, allowing **Next Prayer Only** mode when `sections.prayers.enabled: false`.
+  - Added a dedicated **Sunrise & Midnight Footer** bar (`sections.footer`) beneath the 5 obligatory prayers (Sunrise on start, Midnight on end) with independent toggles, icon toggle, and font size control.
+  - Added text alignment controls (`start` / `center` / `end`) for Header and Countdown sections.
+  - Added per-element percentage font size overrides (`60%–180%`, default `100%`) across all card sections.
+- **Redesigned Visual Editor**:
+  - Unified accordion sections with inline enable/disable switches, live summaries, alignment pills, and collapsible element font size sliders.
+- **Documentation**:
+  - Added 3 new screenshots to `README.md` showcasing the Arabic RTL Sunrise & Midnight footer, Next Prayer Only mode, and theme-native Vertical layout.
+
+### Changed
+- **Battery-friendly `HH:MM` countdown**: Updated countdown rendering to `HH:MM` synced to minute boundaries and paused automatically while the browser tab is hidden.
+- **Performance optimizations**: Added targeted `shouldUpdate()` entity/theme checks, cached `Intl.DateTimeFormat` formatters, and `WeakMap`-cached sensor entity lookups.
+- Main prayer strip and vertical list now focus on the 5 obligatory prayers (`Fajr`, `Dhuhr`, `Asr`, `Maghrib`, `Isha`), with optional Sunrise & Midnight moved to the footer bar.
+
+### Fixed
+- Applied `hijri_offset` consistently when formatting Hijri month names via `Intl` for additional Home Assistant locales.
+- Made midnight/next-day prayer time calculations DST-safe using local calendar day shifting.
+- Hardened custom background URL/gradient sanitization against unsafe schemes and CSS breakouts.
+- Fixed Visual Editor keyboard accessibility on section switches, space handling in title/gradient inputs, vertical `align-end` text alignment, and horizontal title visibility when `sections.header.enabled` is `false`.
+
 ## [1.1.0] - 2026-12-08
 
 ### Added
@@ -45,6 +70,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Built-in lightweight SVG event artwork plus bundled Material Design 3 Light & Dark WebP background packs (`images/light/` and `images/dark/`).
 - Full Visual UI Editor with live preview pills, scrim controls, font scaling, and compact mode.
 
+[Unreleased]: https://github.com/wtmpx/ha-islamic-prayer-times-card/compare/v1.1.0...HEAD
 [1.1.0]: https://github.com/wtmpx/ha-islamic-prayer-times-card/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/wtmpx/ha-islamic-prayer-times-card/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/wtmpx/ha-islamic-prayer-times-card/releases/tag/v1.0.0
