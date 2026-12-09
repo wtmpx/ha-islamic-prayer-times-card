@@ -7,28 +7,47 @@ import {
   DEFAULT_ENTITIES,
   EDITOR_TAG,
   EVENT_LABELS,
+  FONT_SIZE_DEFAULT_PCT,
+  FONT_SIZE_MAX_PCT,
+  FONT_SIZE_MIN_PCT,
+  FONT_SIZE_STEP_PCT,
   ISLAMIC_EVENT_IDS,
   PRAYER_METADATA,
   PRAYER_ORDER,
 } from './const.js';
 import {
   CardLayoutOption,
-  CountdownFormatOption,
+  CardThemeConfig,
+  CountdownSectionConfig,
   EventBackgroundsConfig,
+  FooterSectionConfig,
+  HeaderSectionConfig,
   HomeAssistant,
   IslamicEventId,
   IslamicPrayerTimesCardConfig,
+  NormalizedCardConfig,
   OverlayStyleOption,
   PrayerEntitiesConfig,
   PrayerKey,
+  PrayersSectionConfig,
   PreviewEventOption,
+  TextAlignmentOption,
 } from './types.js';
 import {
   clampFontScale,
   clampOverlayOpacity,
+  clampPercentFontSize,
   isHassDarkMode,
   resolveEventBackground,
 } from './utils/backgrounds.js';
+import {
+  normalizeConfig,
+  patchCountdownSection,
+  patchFooterSection,
+  patchHeaderSection,
+  patchPrayersSection,
+  patchThemeConfig,
+} from './utils/config.js';
 import {
   resolveLanguage,
   SUPPORTED_LOCALES,
@@ -36,7 +55,7 @@ import {
 } from './utils/i18n.js';
 import { detectPrayerEntities } from './utils/prayer-times.js';
 
-type EditorSectionKey = 'header' | 'countdown' | 'prayers' | 'themes';
+type EditorSectionKey = 'header' | 'countdown' | 'prayers' | 'footer' | 'themes';
 
 interface HaFormSchemaItem {
   name: string;
@@ -46,27 +65,66 @@ interface HaFormSchemaItem {
   schema?: HaFormSchemaItem[];
 }
 
-const TITLE_SCHEMA: HaFormSchemaItem[] = [
+function makePercentSlider(name: string, label: string): HaFormSchemaItem {
+  return {
+    name,
+    label,
+    selector: {
+      number: {
+        min: FONT_SIZE_MIN_PCT,
+        max: FONT_SIZE_MAX_PCT,
+        step: FONT_SIZE_STEP_PCT,
+        mode: 'slider',
+        unit_of_measurement: '%',
+      },
+    },
+  };
+}
+
+const GENERAL_SCHEMA: HaFormSchemaItem[] = [
   {
-    name: 'title',
-    label: 'Card Title (optional)',
-    selector: { text: {} },
+    name: 'compact',
+    label: 'Compact Spacing',
+    selector: { boolean: {} },
+  },
+  {
+    name: 'font_scale',
+    label: 'Global Font Scale',
+    selector: {
+      number: {
+        min: 0.8,
+        max: 1.4,
+        step: 0.05,
+        mode: 'slider',
+        unit_of_measurement: '×',
+      },
+    },
   },
 ];
 
 const HEADER_SCHEMA: HaFormSchemaItem[] = [
   {
+    name: 'title',
+    label: 'Card Title (optional)',
+    selector: { text: {} },
+  },
+  {
     type: 'grid',
     name: '',
     schema: [
       {
-        name: 'show_hijri_date',
+        name: 'show_hijri',
         label: 'Show Hijri Date',
         selector: { boolean: {} },
       },
       {
-        name: 'show_gregorian_date',
+        name: 'show_gregorian',
         label: 'Show Gregorian Date',
+        selector: { boolean: {} },
+      },
+      {
+        name: 'show_event_badge',
+        label: 'Show Islamic Event Badge',
         selector: { boolean: {} },
       },
     ],
@@ -86,55 +144,78 @@ const HEADER_SCHEMA: HaFormSchemaItem[] = [
   },
 ];
 
+const HEADER_FONT_SCHEMA: HaFormSchemaItem[] = [
+  makePercentSlider('title', 'Title / Eyebrow'),
+  makePercentSlider('hijri_date', 'Hijri Date'),
+  makePercentSlider('gregorian_date', 'Gregorian Date'),
+  makePercentSlider('event_badge', 'Event Badge'),
+];
+
 const COUNTDOWN_SCHEMA: HaFormSchemaItem[] = [
   {
     type: 'grid',
     name: '',
     schema: [
       {
+        name: 'show_label',
+        label: 'Show "Next Prayer" Label',
+        selector: { boolean: {} },
+      },
+      {
+        name: 'show_next_prayer',
+        label: 'Show Next Prayer Name & Time',
+        selector: { boolean: {} },
+      },
+      {
         name: 'show_progress_bar',
         label: 'Show Progress Bar',
         selector: { boolean: {} },
       },
-      {
-        name: 'compact',
-        label: 'Compact Spacing',
-        selector: { boolean: {} },
-      },
     ],
-  },
-  {
-    name: 'font_scale',
-    label: 'Font Size Scale',
-    selector: {
-      number: {
-        min: 0.8,
-        max: 1.4,
-        step: 0.05,
-        mode: 'slider',
-        unit_of_measurement: '×',
-      },
-    },
   },
 ];
 
+const COUNTDOWN_FONT_SCHEMA: HaFormSchemaItem[] = [
+  makePercentSlider('countdown', 'Countdown Timer'),
+  makePercentSlider('next_prayer', 'Next Prayer Subtitle'),
+];
+
 const PRAYERS_SCHEMA: HaFormSchemaItem[] = [
+  {
+    name: 'show_icons',
+    label: 'Show Prayer Icons',
+    selector: { boolean: {} },
+  },
+];
+
+const PRAYERS_FONT_SCHEMA: HaFormSchemaItem[] = [
+  makePercentSlider('name', 'Prayer Name'),
+  makePercentSlider('time', 'Prayer Time'),
+];
+
+const FOOTER_SCHEMA: HaFormSchemaItem[] = [
   {
     type: 'grid',
     name: '',
     schema: [
       {
         name: 'show_sunrise',
-        label: 'Include Sunrise (Optional)',
+        label: 'Show Sunrise (Left)',
         selector: { boolean: {} },
       },
       {
         name: 'show_midnight',
-        label: 'Include Midnight (Optional)',
+        label: 'Show Midnight (Right)',
+        selector: { boolean: {} },
+      },
+      {
+        name: 'show_icons',
+        label: 'Show Footer Icons',
         selector: { boolean: {} },
       },
     ],
   },
+  makePercentSlider('font_size', 'Footer Font Size'),
 ];
 
 const OVERLAY_OPACITY_SCHEMA: HaFormSchemaItem[] = [
@@ -211,52 +292,83 @@ const PREVIEW_PILLS: Array<{ value: PreviewEventOption; label: string }> = [
   { value: 'islamic_new_year', label: 'Muharram' },
 ];
 
+const ALIGNMENT_PILLS: Array<{
+  value: TextAlignmentOption | undefined;
+  label: string;
+  icon: string;
+}> = [
+  { value: undefined, label: 'Auto', icon: 'mdi:auto-fix' },
+  { value: 'start', label: 'Start', icon: 'mdi:format-align-left' },
+  { value: 'center', label: 'Center', icon: 'mdi:format-align-center' },
+  { value: 'end', label: 'End', icon: 'mdi:format-align-right' },
+];
+
+function buildBgSchemas(
+  suffix = ''
+): Record<IslamicEventId, HaFormSchemaItem[]> {
+  const schemas = {} as Record<IslamicEventId, HaFormSchemaItem[]>;
+  for (const id of ISLAMIC_EVENT_IDS) {
+    schemas[id] = [
+      {
+        name: 'url',
+        label: `${EVENT_LABELS[id].description}${suffix}`,
+        selector: { text: {} },
+      },
+    ];
+  }
+  return schemas;
+}
+
+const MAIN_BG_SCHEMAS = buildBgSchemas();
+const DARK_BG_SCHEMAS = buildBgSchemas(' (Dark)');
+
 export class IslamicPrayerTimesCardEditor extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
   @state() private _config?: IslamicPrayerTimesCardConfig;
   @state() private _openSection?: EditorSectionKey;
 
+  private _norm: NormalizedCardConfig = normalizeConfig(DEFAULT_CONFIG);
+
   public setConfig(config: IslamicPrayerTimesCardConfig): void {
-    this._config = {
-      ...DEFAULT_CONFIG,
-      ...config,
-      entities: { ...(config.entities ?? {}) },
-      backgrounds: { ...(config.backgrounds ?? {}) },
-      backgrounds_dark: { ...(config.backgrounds_dark ?? {}) },
-    };
+    this._config = { ...config };
+    this._norm = normalizeConfig(config);
   }
 
-  private _updateConfig(patch: Partial<IslamicPrayerTimesCardConfig>): void {
-    if (!this._config) return;
-    const next: IslamicPrayerTimesCardConfig = {
-      ...this._config,
-      ...patch,
-    };
-
-    if (!next.title || !String(next.title).trim()) {
-      delete next.title;
-    }
-
-    if ('language' in patch) {
-      delete next.use_arabic_names;
-    }
-
+  private _emitConfig(next: IslamicPrayerTimesCardConfig): void {
     if (next.entities && Object.keys(next.entities).length === 0) {
       delete next.entities;
     }
 
-    if (next.backgrounds && Object.keys(next.backgrounds).length === 0) {
-      delete next.backgrounds;
+    if (next.sections) {
+      const s = next.sections;
+      if (s.header && Object.keys(s.header).length === 0) delete s.header;
+      if (s.countdown && Object.keys(s.countdown).length === 0)
+        delete s.countdown;
+      if (s.prayers && Object.keys(s.prayers).length === 0) delete s.prayers;
+      if (s.footer && Object.keys(s.footer).length === 0) delete s.footer;
+      if (Object.keys(s).length === 0) delete next.sections;
     }
 
-    if (
-      next.backgrounds_dark &&
-      Object.keys(next.backgrounds_dark).length === 0
-    ) {
-      delete next.backgrounds_dark;
+    if (next.theme) {
+      if (
+        next.theme.backgrounds &&
+        Object.keys(next.theme.backgrounds).length === 0
+      ) {
+        delete next.theme.backgrounds;
+      }
+      if (
+        next.theme.backgrounds_dark &&
+        Object.keys(next.theme.backgrounds_dark).length === 0
+      ) {
+        delete next.theme.backgrounds_dark;
+      }
+      if (Object.keys(next.theme).length === 0) {
+        delete next.theme;
+      }
     }
 
     this._config = next;
+    this._norm = normalizeConfig(next);
     this.dispatchEvent(
       new CustomEvent('config-changed', {
         detail: { config: next },
@@ -264,6 +376,48 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
         composed: true,
       })
     );
+  }
+
+  private _updateTopLevel(
+    patch: Partial<IslamicPrayerTimesCardConfig>
+  ): void {
+    if (!this._config) return;
+    const next: IslamicPrayerTimesCardConfig = {
+      ...this._config,
+      ...patch,
+    };
+    if ('language' in patch) {
+      delete next.use_arabic_names;
+    }
+    if (next.font_scale === 1) {
+      delete next.font_scale;
+    }
+    this._emitConfig(next);
+  }
+
+  private _updateHeader(patch: Partial<HeaderSectionConfig>): void {
+    if (!this._config) return;
+    this._emitConfig(patchHeaderSection(this._config, patch));
+  }
+
+  private _updateCountdown(patch: Partial<CountdownSectionConfig>): void {
+    if (!this._config) return;
+    this._emitConfig(patchCountdownSection(this._config, patch));
+  }
+
+  private _updatePrayers(patch: Partial<PrayersSectionConfig>): void {
+    if (!this._config) return;
+    this._emitConfig(patchPrayersSection(this._config, patch));
+  }
+
+  private _updateFooter(patch: Partial<FooterSectionConfig>): void {
+    if (!this._config) return;
+    this._emitConfig(patchFooterSection(this._config, patch));
+  }
+
+  private _updateTheme(patch: Partial<CardThemeConfig>): void {
+    if (!this._config) return;
+    this._emitConfig(patchThemeConfig(this._config, patch));
   }
 
   private _computeLabel = (schema: HaFormSchemaItem): string => {
@@ -276,19 +430,7 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
   }
 
   private _setLayout(layout: CardLayoutOption): void {
-    this._updateConfig({ layout });
-  }
-
-  private _setCountdownFormat(countdown_format: CountdownFormatOption): void {
-    this._updateConfig({ countdown_format });
-  }
-
-  private _setPreviewEvent(preview_event: PreviewEventOption): void {
-    this._updateConfig({ preview_event });
-  }
-
-  private _setOverlayStyle(overlay_style: OverlayStyleOption): void {
-    this._updateConfig({ overlay_style });
+    this._updateTopLevel({ layout });
   }
 
   private _buildPackUrls(
@@ -307,7 +449,7 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
   }
 
   private _getSelectedDefaultFilename(): string | undefined {
-    const current = this._config?.backgrounds?.default?.trim() ?? '';
+    const current = this._norm.theme.backgrounds.default?.trim() ?? '';
     for (const variant of DEFAULT_BACKGROUND_VARIANTS) {
       if (current.endsWith(`/${variant.filename}`)) {
         return variant.filename;
@@ -320,7 +462,7 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
     mode: 'auto' | 'dark' | 'light' | 'builtin'
   ): void {
     if (mode === 'builtin') {
-      this._updateConfig({
+      this._updateTheme({
         backgrounds: {},
         backgrounds_dark: {},
         overlay_style: 'auto',
@@ -332,7 +474,7 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
     const defaultFilename = this._getSelectedDefaultFilename() ?? 'default.webp';
 
     if (mode === 'auto') {
-      this._updateConfig({
+      this._updateTheme({
         backgrounds: this._buildPackUrls('light', defaultFilename),
         backgrounds_dark: this._buildPackUrls('dark', defaultFilename),
         overlay_style: 'auto',
@@ -341,7 +483,7 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
       return;
     }
 
-    this._updateConfig({
+    this._updateTheme({
       backgrounds: this._buildPackUrls(mode, defaultFilename),
       backgrounds_dark: {},
       overlay_style: mode,
@@ -350,22 +492,18 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
   }
 
   private _selectDefaultVariant(filename: string): void {
-    if (!this._config) return;
-    const nextBg: EventBackgroundsConfig = {
-      ...(this._config.backgrounds ?? {}),
-    };
-    const nextDarkBg: EventBackgroundsConfig = {
-      ...(this._config.backgrounds_dark ?? {}),
-    };
+    const theme = this._norm.theme;
+    const nextBg: EventBackgroundsConfig = { ...theme.backgrounds };
+    const nextDarkBg: EventBackgroundsConfig = { ...theme.backgrounds_dark };
     const hasDarkPack = Object.values(nextDarkBg).some((v) =>
       Boolean(v?.trim())
     );
     const currentDefault = nextBg.default?.trim() ?? '';
 
-    if (hasDarkPack || (this._config.overlay_style ?? 'auto') === 'auto') {
+    if (hasDarkPack || theme.overlay_style === 'auto') {
       nextBg.default = `/local/prayer-card/light/${filename}`;
       nextDarkBg.default = `/local/prayer-card/dark/${filename}`;
-      this._updateConfig({
+      this._updateTheme({
         backgrounds: nextBg,
         backgrounds_dark: nextDarkBg,
         overlay_style: 'auto',
@@ -374,11 +512,11 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
     }
 
     const folder: 'dark' | 'light' =
-      currentDefault.includes('/dark/') || this._config.overlay_style === 'dark'
+      currentDefault.includes('/dark/') || theme.overlay_style === 'dark'
         ? 'dark'
         : 'light';
     nextBg.default = `/local/prayer-card/${folder}/${filename}`;
-    this._updateConfig({ backgrounds: nextBg });
+    this._updateTheme({ backgrounds: nextBg });
   }
 
   private _handleBackgroundInput(
@@ -386,19 +524,17 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
     value: string,
     target: 'default' | 'dark' = 'default'
   ): void {
-    if (!this._config) return;
     const source =
       target === 'dark'
-        ? this._config.backgrounds_dark
-        : this._config.backgrounds;
-    const nextBg: EventBackgroundsConfig = { ...(source ?? {}) };
-    const trimmed = value.trim();
-    if (trimmed) {
-      nextBg[id] = trimmed;
+        ? this._norm.theme.backgrounds_dark
+        : this._norm.theme.backgrounds;
+    const nextBg: EventBackgroundsConfig = { ...source };
+    if (value.trim()) {
+      nextBg[id] = value;
     } else {
       delete nextBg[id];
     }
-    this._updateConfig(
+    this._updateTheme(
       target === 'dark' ? { backgrounds_dark: nextBg } : { backgrounds: nextBg }
     );
   }
@@ -406,7 +542,6 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
   private _handleEntitiesChanged(
     ev: CustomEvent<{ value: Record<string, string | undefined> }>
   ): void {
-    if (!this._config) return;
     const cleaned: PrayerEntitiesConfig = {};
     for (const key of PRAYER_ORDER) {
       const val = ev.detail.value[key]?.trim();
@@ -414,52 +549,150 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
         cleaned[key as PrayerKey] = val;
       }
     }
-    this._updateConfig({ entities: cleaned });
+    this._updateTopLevel({ entities: cleaned });
+  }
+
+  private _renderAlignmentPicker(
+    current: TextAlignmentOption | undefined,
+    onSelect: (alignment: TextAlignmentOption | undefined) => void
+  ) {
+    return html`
+      <div class="sub-group">
+        <div class="field-label">Alignment</div>
+        <div class="pill-row">
+          ${ALIGNMENT_PILLS.map(
+            (pill) => html`
+              <button
+                type="button"
+                class="pill-btn ${current === pill.value ? 'active' : ''}"
+                @click=${() => onSelect(pill.value)}
+              >
+                <ha-icon icon=${pill.icon}></ha-icon>
+                ${pill.label}
+              </button>
+            `
+          )}
+        </div>
+      </div>
+    `;
+  }
+
+  private _renderPercentFontGroup(
+    currentMap: Record<string, number | undefined>,
+    keys: readonly string[],
+    schema: HaFormSchemaItem[],
+    onChange: (next: Record<string, number | undefined>) => void,
+    onReset: () => void
+  ) {
+    const data: Record<string, number> = {};
+    let customCount = 0;
+    for (const k of keys) {
+      const val = currentMap[k];
+      if (val !== undefined && val !== FONT_SIZE_DEFAULT_PCT) {
+        customCount += 1;
+        data[k] = val;
+      } else {
+        data[k] = FONT_SIZE_DEFAULT_PCT;
+      }
+    }
+
+    return html`
+      <details class="dark-bg-details">
+        <summary class="dark-bg-summary">
+          <span>Element Font Sizes (%)</span>
+          ${customCount > 0
+            ? html`<span class="dark-bg-badge">${customCount} custom</span>`
+            : nothing}
+        </summary>
+        <div class="font-size-body">
+          <ha-form
+            .hass=${this.hass}
+            .data=${data}
+            .schema=${schema}
+            .computeLabel=${this._computeLabel}
+            @value-changed=${(
+              ev: CustomEvent<{ value: Record<string, unknown> }>
+            ) => {
+              const next: Record<string, number | undefined> = {
+                ...currentMap,
+              };
+              for (const k of keys) {
+                const raw = ev.detail.value[k];
+                if (typeof raw === 'number' && Number.isFinite(raw)) {
+                  const pct = clampPercentFontSize(raw);
+                  next[k] =
+                    pct === undefined || pct === FONT_SIZE_DEFAULT_PCT
+                      ? undefined
+                      : pct;
+                }
+              }
+              onChange(next);
+            }}
+          ></ha-form>
+          ${customCount > 0
+            ? html`
+                <div class="inline-actions">
+                  <button type="button" class="text-btn" @click=${onReset}>
+                    <ha-icon icon="mdi:restore"></ha-icon>
+                    Reset to 100%
+                  </button>
+                </div>
+              `
+            : nothing}
+        </div>
+      </details>
+    `;
   }
 
   private _headerSummary(): string {
-    if (!this._config) return '';
-    if (!(this._config.show_header ?? true)) return 'Hidden';
+    const h = this._norm.sections.header;
+    if (!h.enabled) return 'Hidden';
     const parts: string[] = [];
-    if (this._config.show_hijri_date ?? true) parts.push('Hijri');
-    if (this._config.show_gregorian_date ?? true) parts.push('Gregorian');
-    const offset = this._config.hijri_offset ?? 0;
-    if (offset !== 0) {
-      parts.push(`Offset ${offset > 0 ? `+${offset}` : offset}d`);
+    if (h.title) parts.push(`"${h.title}"`);
+    if (h.show_hijri) parts.push('Hijri');
+    if (h.show_gregorian) parts.push('Gregorian');
+    if (h.show_event_badge) parts.push('Badge');
+    if (h.hijri_offset !== 0) {
+      parts.push(`${h.hijri_offset > 0 ? `+${h.hijri_offset}` : h.hijri_offset}d`);
     }
-    return parts.length > 0 ? parts.join(' · ') : 'Event badge only';
+    return parts.length > 0 ? parts.join(' · ') : 'Minimal';
   }
 
   private _countdownSummary(): string {
-    if (!this._config) return '';
-    const fmt = (this._config.countdown_format ?? 'hh:mm:ss').toUpperCase();
-    const bar = (this._config.show_progress_bar ?? true) ? 'Progress bar' : 'Divider';
-    const scale = `${clampFontScale(this._config.font_scale)}× font`;
-    return [fmt, bar, scale].join(' · ');
+    const c = this._norm.sections.countdown;
+    if (!c.enabled) return 'Hidden';
+    const parts: string[] = [];
+    parts.push(c.show_progress_bar ? 'Progress bar' : 'Divider');
+    if (c.alignment) parts.push(`Align ${c.alignment}`);
+    return parts.join(' · ');
   }
 
   private _prayersSummary(): string {
-    if (!this._config) return '';
-    const extras: string[] = [];
-    if (this._config.show_sunrise ?? false) extras.push('Sunrise');
-    if (this._config.show_midnight ?? false) extras.push('Midnight');
-    return extras.length > 0
-      ? `5 main prayers + ${extras.join(' + ')}`
-      : '5 main prayers only';
+    const p = this._norm.sections.prayers;
+    if (!p.enabled) return 'Hidden (Next Prayer only)';
+    return p.show_icons ? '5 prayers · Icons on' : '5 prayers · Text only';
+  }
+
+  private _footerSummary(): string {
+    const f = this._norm.sections.footer;
+    if (!f.enabled) return 'Hidden';
+    const items: string[] = [];
+    if (f.show_sunrise) items.push('Sunrise (left)');
+    if (f.show_midnight) items.push('Midnight (right)');
+    return items.length > 0 ? items.join(' · ') : 'Enabled (none selected)';
   }
 
   private _themesSummary(): string {
-    if (!this._config) return '';
-    const preview = this._config.preview_event ?? 'auto';
+    const t = this._norm.theme;
     const modeLabel =
-      preview === 'auto'
+      t.preview_event === 'auto'
         ? 'Auto event'
-        : `Preview: ${EVENT_LABELS[preview].en}`;
-    const customCount = Object.values(this._config.backgrounds ?? {}).filter(
-      (v) => Boolean(v?.trim())
+        : `Preview: ${EVENT_LABELS[t.preview_event].en}`;
+    const customCount = Object.values(t.backgrounds).filter((v) =>
+      Boolean(v?.trim())
     ).length;
-    const darkCount = Object.values(this._config.backgrounds_dark ?? {}).filter(
-      (v) => Boolean(v?.trim())
+    const darkCount = Object.values(t.backgrounds_dark).filter((v) =>
+      Boolean(v?.trim())
     ).length;
     const bgLabel =
       customCount > 0 && darkCount > 0
@@ -469,49 +702,47 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
         : darkCount > 0
         ? `${darkCount} dark custom`
         : 'Built-in artwork';
-    const overlayStyle = this._config.overlay_style ?? 'auto';
     const scrim =
-      overlayStyle === 'auto'
+      t.overlay_style === 'auto'
         ? 'Auto scrim'
-        : overlayStyle === 'light'
+        : t.overlay_style === 'light'
         ? 'Light scrim'
         : 'Dark scrim';
-    const opacity = `${Math.round(
-      clampOverlayOpacity(this._config.overlay_opacity) * 100
-    )}%`;
+    const opacity = `${Math.round(clampOverlayOpacity(t.overlay_opacity) * 100)}%`;
     return [modeLabel, bgLabel, `${scrim} ${opacity}`].join(' · ');
   }
 
   private _regionSummary(): string {
-    if (!this._config) return '';
     const haLang = this.hass?.locale?.language || this.hass?.language;
     const resolved = resolveLanguage(
-      this._config.language,
-      this._config.use_arabic_names,
+      this._norm.language,
+      this._norm.use_arabic_names,
       haLang
     );
     const langLabel =
-      !this._config.language || this._config.language === 'auto'
+      this._norm.language === 'auto'
         ? `Auto (${resolved.translations.code.toUpperCase()})`
         : resolved.translations.nativeName;
-    const timeFmt = this._config.time_format ?? 'auto';
     const clockLabel =
-      timeFmt === 'auto' ? 'Auto clock' : timeFmt === '12h' ? '12h' : '24h';
+      this._norm.time_format === 'auto'
+        ? 'Auto clock'
+        : this._norm.time_format === '12h'
+        ? '12h'
+        : '24h';
     return `${langLabel}${resolved.isRtl ? ' · RTL' : ''} · ${clockLabel}`;
   }
 
   private _entitiesSummary(): string {
-    if (!this._config) return '';
-    const overrides = Object.values(this._config.entities ?? {}).filter((v) =>
+    const overrides = Object.values(this._norm.entities).filter((v) =>
       Boolean(v?.trim())
     ).length;
     if (overrides > 0) {
       return `${overrides} custom override${overrides === 1 ? '' : 's'}`;
     }
     const detected = detectPrayerEntities(this.hass);
-    const coreCount = (['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as const).filter(
-      (k) => Boolean(detected[k])
-    ).length;
+    const coreCount = (
+      ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as const
+    ).filter((k) => Boolean(detected[k])).length;
     return coreCount > 0
       ? `${coreCount}/5 main sensors auto-detected`
       : 'Auto-detect standard sensors';
@@ -533,8 +764,9 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
       <div
         class="section-head"
         role="button"
-        tabindex="0"
+        tabindex=${isHidden ? -1 : 0}
         aria-expanded=${isOpen}
+        aria-disabled=${isHidden}
         @click=${() => this._toggleSection(options.key, isHidden)}
         @keydown=${(e: KeyboardEvent) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -556,6 +788,7 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
                 .checked=${Boolean(options.toggleChecked)}
                 aria-label=${`Toggle ${options.title}`}
                 @click=${(e: Event) => e.stopPropagation()}
+                @keydown=${(e: Event) => e.stopPropagation()}
                 @change=${(e: Event) =>
                   options.onToggle?.((e.target as HTMLInputElement).checked)}
               ></ha-switch>
@@ -571,36 +804,32 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
       return nothing;
     }
 
-    const config = this._config;
-    const layout = config.layout ?? DEFAULT_CONFIG.layout;
-    const showHeader = config.show_header ?? DEFAULT_CONFIG.show_header;
-    const countdownFormat =
-      config.countdown_format ?? DEFAULT_CONFIG.countdown_format;
-    const previewEvent = config.preview_event ?? DEFAULT_CONFIG.preview_event;
-    const overlayStyle = config.overlay_style ?? DEFAULT_CONFIG.overlay_style;
-    const fontScale = clampFontScale(config.font_scale);
+    const norm = this._norm;
+    const { header, countdown, prayers, footer } = norm.sections;
+    const theme = norm.theme;
+    const fontScale = clampFontScale(norm.font_scale);
 
     const effectiveLanguage =
-      config.language && config.language !== 'auto'
-        ? config.language
-        : config.use_arabic_names
+      norm.language !== 'auto'
+        ? norm.language
+        : norm.use_arabic_names
         ? 'ar'
-        : DEFAULT_CONFIG.language;
+        : 'auto';
 
     const entitiesData: Record<string, string> = {};
     for (const key of PRAYER_ORDER) {
-      entitiesData[key] = config.entities?.[key] ?? '';
+      entitiesData[key] = norm.entities[key] ?? '';
     }
 
     return html`
       <div class="editor-root">
-        <!-- Quick Layout Switcher + Optional Title -->
+        <!-- Quick Layout Switcher + Global Density/Scale -->
         <div class="essentials">
           <div class="field-label">Card Orientation</div>
           <div class="segmented-grid two-col">
             <button
               type="button"
-              class="seg-card ${layout === 'horizontal' ? 'active' : ''}"
+              class="seg-card ${norm.layout === 'horizontal' ? 'active' : ''}"
               @click=${() => this._setLayout('horizontal')}
             >
               <ha-icon icon="mdi:view-column-outline"></ha-icon>
@@ -611,7 +840,7 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
             </button>
             <button
               type="button"
-              class="seg-card ${layout === 'vertical' ? 'active' : ''}"
+              class="seg-card ${norm.layout === 'vertical' ? 'active' : ''}"
               @click=${() => this._setLayout('vertical')}
             >
               <ha-icon icon="mdi:view-agenda-outline"></ha-icon>
@@ -624,21 +853,24 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
 
           <ha-form
             .hass=${this.hass}
-            .data=${{ title: config.title ?? '' }}
-            .schema=${TITLE_SCHEMA}
+            .data=${{
+              compact: norm.compact,
+              font_scale: fontScale,
+            }}
+            .schema=${GENERAL_SCHEMA}
             .computeLabel=${this._computeLabel}
             @value-changed=${(
               ev: CustomEvent<{ value: Record<string, unknown> }>
-            ) => this._updateConfig(ev.detail.value)}
+            ) => this._updateTopLevel(ev.detail.value)}
           ></ha-form>
         </div>
 
-        <!-- Unified Accordion Sections (clock-weather-card inspired) -->
+        <!-- Structured Sections (clock-weather-card style) -->
         <div class="sections">
           <!-- 1. Header & Dates -->
           <div
-            class="section ${!showHeader ? 'hidden' : ''} ${this._openSection ===
-              'header' && showHeader
+            class="section ${!header.enabled ? 'hidden' : ''} ${this
+              ._openSection === 'header' && header.enabled
               ? 'open'
               : ''}"
           >
@@ -647,141 +879,211 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
               icon: 'mdi:calendar-month-outline',
               title: 'Header & Dates',
               summary: this._headerSummary(),
-              hidden: !showHeader,
-              toggleChecked: showHeader,
+              hidden: !header.enabled,
+              toggleChecked: header.enabled,
               onToggle: (checked) => {
-                this._updateConfig({ show_header: checked });
+                this._updateHeader({ enabled: checked });
                 if (!checked && this._openSection === 'header') {
                   this._openSection = undefined;
                 }
               },
             })}
-            ${this._openSection === 'header' && showHeader
+            ${this._openSection === 'header' && header.enabled
               ? html`
                   <div class="section-body">
+                    ${this._renderAlignmentPicker(header.alignment, (alignment) =>
+                      this._updateHeader({ alignment })
+                    )}
+
                     <ha-form
                       .hass=${this.hass}
                       .data=${{
-                        show_hijri_date: config.show_hijri_date ?? true,
-                        show_gregorian_date: config.show_gregorian_date ?? true,
-                        hijri_offset: config.hijri_offset ?? 0,
+                        title:
+                          this._config.sections?.header?.title ??
+                          this._config.title ??
+                          '',
+                        show_hijri: header.show_hijri,
+                        show_gregorian: header.show_gregorian,
+                        show_event_badge: header.show_event_badge,
+                        hijri_offset: header.hijri_offset,
                       }}
                       .schema=${HEADER_SCHEMA}
                       .computeLabel=${this._computeLabel}
                       @value-changed=${(
-                        ev: CustomEvent<{ value: Record<string, unknown> }>
-                      ) => this._updateConfig(ev.detail.value)}
+                        ev: CustomEvent<{
+                          value: Partial<HeaderSectionConfig>;
+                        }>
+                      ) => this._updateHeader(ev.detail.value)}
                     ></ha-form>
+
+                    ${this._renderPercentFontGroup(
+                      header.font_sizes as Record<string, number | undefined>,
+                      ['title', 'hijri_date', 'gregorian_date', 'event_badge'],
+                      HEADER_FONT_SCHEMA,
+                      (font_sizes) => this._updateHeader({ font_sizes }),
+                      () => this._updateHeader({ font_sizes: {} })
+                    )}
                   </div>
                 `
               : nothing}
           </div>
 
-          <!-- 2. Countdown & Typography -->
+          <!-- 2. Next Prayer & Countdown -->
           <div
-            class="section ${this._openSection === 'countdown' ? 'open' : ''}"
+            class="section ${!countdown.enabled ? 'hidden' : ''} ${this
+              ._openSection === 'countdown' && countdown.enabled
+              ? 'open'
+              : ''}"
           >
             ${this._renderSectionHead({
               key: 'countdown',
               icon: 'mdi:timer-outline',
-              title: 'Countdown & Typography',
+              title: 'Next Prayer & Countdown',
               summary: this._countdownSummary(),
+              hidden: !countdown.enabled,
+              toggleChecked: countdown.enabled,
+              onToggle: (checked) => {
+                this._updateCountdown({ enabled: checked });
+                if (!checked && this._openSection === 'countdown') {
+                  this._openSection = undefined;
+                }
+              },
             })}
-            ${this._openSection === 'countdown'
+            ${this._openSection === 'countdown' && countdown.enabled
               ? html`
                   <div class="section-body">
-                    <div class="sub-group">
-                      <div class="field-label">Countdown Format</div>
-                      <div class="pill-row">
-                        <button
-                          type="button"
-                          class="pill-btn ${countdownFormat === 'hh:mm:ss'
-                            ? 'active'
-                            : ''}"
-                          @click=${() => this._setCountdownFormat('hh:mm:ss')}
-                        >
-                          HH:MM:SS (with seconds)
-                        </button>
-                        <button
-                          type="button"
-                          class="pill-btn ${countdownFormat === 'hh:mm'
-                            ? 'active'
-                            : ''}"
-                          @click=${() => this._setCountdownFormat('hh:mm')}
-                        >
-                          HH:MM (minutes)
-                        </button>
-                      </div>
-                    </div>
+                    ${this._renderAlignmentPicker(
+                      countdown.alignment,
+                      (alignment) => this._updateCountdown({ alignment })
+                    )}
 
                     <ha-form
                       .hass=${this.hass}
                       .data=${{
-                        show_progress_bar: config.show_progress_bar ?? true,
-                        compact: config.compact ?? false,
-                        font_scale: fontScale,
+                        show_label: countdown.show_label,
+                        show_next_prayer: countdown.show_next_prayer,
+                        show_progress_bar: countdown.show_progress_bar,
                       }}
                       .schema=${COUNTDOWN_SCHEMA}
                       .computeLabel=${this._computeLabel}
                       @value-changed=${(
-                        ev: CustomEvent<{ value: Record<string, unknown> }>
-                      ) => this._updateConfig(ev.detail.value)}
+                        ev: CustomEvent<{
+                          value: Partial<CountdownSectionConfig>;
+                        }>
+                      ) => this._updateCountdown(ev.detail.value)}
                     ></ha-form>
 
-                    ${fontScale !== 1
-                      ? html`
-                          <div class="inline-actions">
-                            <button
-                              type="button"
-                              class="text-btn"
-                              @click=${() =>
-                                this._updateConfig({ font_scale: 1 })}
-                            >
-                              <ha-icon icon="mdi:restore"></ha-icon>
-                              Reset font scale to 1.0×
-                            </button>
-                          </div>
-                        `
-                      : nothing}
+                    ${this._renderPercentFontGroup(
+                      countdown.font_sizes as Record<
+                        string,
+                        number | undefined
+                      >,
+                      ['countdown', 'next_prayer'],
+                      COUNTDOWN_FONT_SCHEMA,
+                      (font_sizes) => this._updateCountdown({ font_sizes }),
+                      () => this._updateCountdown({ font_sizes: {} })
+                    )}
                   </div>
                 `
               : nothing}
           </div>
 
           <!-- 3. Prayer Times -->
-          <div class="section ${this._openSection === 'prayers' ? 'open' : ''}">
+          <div
+            class="section ${!prayers.enabled ? 'hidden' : ''} ${this
+              ._openSection === 'prayers' && prayers.enabled
+              ? 'open'
+              : ''}"
+          >
             ${this._renderSectionHead({
               key: 'prayers',
               icon: 'mdi:mosque',
               title: 'Prayer Times',
               summary: this._prayersSummary(),
+              hidden: !prayers.enabled,
+              toggleChecked: prayers.enabled,
+              onToggle: (checked) => {
+                this._updatePrayers({ enabled: checked });
+                if (!checked && this._openSection === 'prayers') {
+                  this._openSection = undefined;
+                }
+              },
             })}
-            ${this._openSection === 'prayers'
+            ${this._openSection === 'prayers' && prayers.enabled
               ? html`
                   <div class="section-body">
-                    <p class="helper-text">
-                      The 5 obligatory prayers (Fajr, Dhuhr, Asr, Maghrib, Isha)
-                      are always displayed. Toggle optional sun/night times
-                      below:
-                    </p>
                     <ha-form
                       .hass=${this.hass}
                       .data=${{
-                        show_sunrise: config.show_sunrise ?? false,
-                        show_midnight: config.show_midnight ?? false,
+                        show_icons: prayers.show_icons,
                       }}
                       .schema=${PRAYERS_SCHEMA}
                       .computeLabel=${this._computeLabel}
                       @value-changed=${(
-                        ev: CustomEvent<{ value: Record<string, unknown> }>
-                      ) => this._updateConfig(ev.detail.value)}
+                        ev: CustomEvent<{
+                          value: Partial<PrayersSectionConfig>;
+                        }>
+                      ) => this._updatePrayers(ev.detail.value)}
+                    ></ha-form>
+
+                    ${this._renderPercentFontGroup(
+                      prayers.font_sizes as Record<string, number | undefined>,
+                      ['name', 'time'],
+                      PRAYERS_FONT_SCHEMA,
+                      (font_sizes) => this._updatePrayers({ font_sizes }),
+                      () => this._updatePrayers({ font_sizes: {} })
+                    )}
+                  </div>
+                `
+              : nothing}
+          </div>
+
+          <!-- 4. Sunrise & Midnight Footer -->
+          <div
+            class="section ${!footer.enabled ? 'hidden' : ''} ${this
+              ._openSection === 'footer' && footer.enabled
+              ? 'open'
+              : ''}"
+          >
+            ${this._renderSectionHead({
+              key: 'footer',
+              icon: 'mdi:weather-sunset',
+              title: 'Sunrise & Midnight Footer',
+              summary: this._footerSummary(),
+              hidden: !footer.enabled,
+              toggleChecked: footer.enabled,
+              onToggle: (checked) => {
+                this._updateFooter({ enabled: checked });
+                if (!checked && this._openSection === 'footer') {
+                  this._openSection = undefined;
+                }
+              },
+            })}
+            ${this._openSection === 'footer' && footer.enabled
+              ? html`
+                  <div class="section-body">
+                    <ha-form
+                      .hass=${this.hass}
+                      .data=${{
+                        show_sunrise: footer.show_sunrise,
+                        show_midnight: footer.show_midnight,
+                        show_icons: footer.show_icons,
+                        font_size: footer.font_size ?? FONT_SIZE_DEFAULT_PCT,
+                      }}
+                      .schema=${FOOTER_SCHEMA}
+                      .computeLabel=${this._computeLabel}
+                      @value-changed=${(
+                        ev: CustomEvent<{
+                          value: Partial<FooterSectionConfig>;
+                        }>
+                      ) => this._updateFooter(ev.detail.value)}
                     ></ha-form>
                   </div>
                 `
               : nothing}
           </div>
 
-          <!-- 4. Event Themes & Backgrounds -->
+          <!-- 5. Event Themes & Backgrounds -->
           <div class="section ${this._openSection === 'themes' ? 'open' : ''}">
             ${this._renderSectionHead({
               key: 'themes',
@@ -799,10 +1101,14 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
                           (pill) => html`
                             <button
                               type="button"
-                              class="pill-btn ${previewEvent === pill.value
+                              class="pill-btn ${theme.preview_event ===
+                              pill.value
                                 ? 'active'
                                 : ''}"
-                              @click=${() => this._setPreviewEvent(pill.value)}
+                              @click=${() =>
+                                this._updateTheme({
+                                  preview_event: pill.value,
+                                })}
                             >
                               ${pill.label}
                             </button>
@@ -816,30 +1122,35 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
                       <div class="pill-row">
                         <button
                           type="button"
-                          class="pill-btn ${overlayStyle === 'auto'
+                          class="pill-btn ${theme.overlay_style === 'auto'
                             ? 'active'
                             : ''}"
-                          @click=${() => this._setOverlayStyle('auto')}
+                          @click=${() =>
+                            this._updateTheme({
+                              overlay_style: 'auto' as OverlayStyleOption,
+                            })}
                         >
                           <ha-icon icon="mdi:theme-light-dark"></ha-icon>
                           Auto (Follow HA)
                         </button>
                         <button
                           type="button"
-                          class="pill-btn ${overlayStyle === 'dark'
+                          class="pill-btn ${theme.overlay_style === 'dark'
                             ? 'active'
                             : ''}"
-                          @click=${() => this._setOverlayStyle('dark')}
+                          @click=${() =>
+                            this._updateTheme({ overlay_style: 'dark' })}
                         >
                           <ha-icon icon="mdi:weather-night"></ha-icon>
                           Dark
                         </button>
                         <button
                           type="button"
-                          class="pill-btn ${overlayStyle === 'light'
+                          class="pill-btn ${theme.overlay_style === 'light'
                             ? 'active'
                             : ''}"
-                          @click=${() => this._setOverlayStyle('light')}
+                          @click=${() =>
+                            this._updateTheme({ overlay_style: 'light' })}
                         >
                           <ha-icon icon="mdi:weather-sunny"></ha-icon>
                           Light
@@ -851,14 +1162,14 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
                       .hass=${this.hass}
                       .data=${{
                         overlay_opacity: clampOverlayOpacity(
-                          config.overlay_opacity
+                          theme.overlay_opacity
                         ),
                       }}
                       .schema=${OVERLAY_OPACITY_SCHEMA}
                       .computeLabel=${this._computeLabel}
                       @value-changed=${(
-                        ev: CustomEvent<{ value: Record<string, unknown> }>
-                      ) => this._updateConfig(ev.detail.value)}
+                        ev: CustomEvent<{ value: Partial<CardThemeConfig> }>
+                      ) => this._updateTheme(ev.detail.value)}
                     ></ha-form>
 
                     <div class="sub-group">
@@ -927,12 +1238,12 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
 
                     <div class="bg-list">
                       ${ISLAMIC_EVENT_IDS.map((id) => {
-                        const val = config.backgrounds?.[id] ?? '';
+                        const val = theme.backgrounds[id] ?? '';
                         const resolved = resolveEventBackground(
                           id,
-                          config.backgrounds,
-                          overlayStyle,
-                          config.backgrounds_dark,
+                          theme.backgrounds,
+                          theme.overlay_style,
+                          theme.backgrounds_dark,
                           isHassDarkMode(this.hass)
                         );
                         return html`
@@ -948,13 +1259,7 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
                               class="bg-input"
                               .hass=${this.hass}
                               .data=${{ url: val }}
-                              .schema=${[
-                                {
-                                  name: 'url',
-                                  label: EVENT_LABELS[id].description,
-                                  selector: { text: {} },
-                                },
-                              ]}
+                              .schema=${MAIN_BG_SCHEMAS[id]}
                               .computeLabel=${this._computeLabel}
                               @value-changed=${(
                                 ev: CustomEvent<{ value: { url?: string } }>
@@ -973,13 +1278,13 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
                     <details class="dark-bg-details">
                       <summary class="dark-bg-summary">
                         <span>Optional: Dark-Mode Background Overrides</span>
-                        ${Object.values(config.backgrounds_dark ?? {}).filter(
-                          (v) => Boolean(v?.trim())
+                        ${Object.values(theme.backgrounds_dark).filter((v) =>
+                          Boolean(v?.trim())
                         ).length > 0
                           ? html`<span class="dark-bg-badge">
-                              ${Object.values(
-                                config.backgrounds_dark ?? {}
-                              ).filter((v) => Boolean(v?.trim())).length}
+                              ${Object.values(theme.backgrounds_dark).filter(
+                                (v) => Boolean(v?.trim())
+                              ).length}
                               set
                             </span>`
                           : nothing}
@@ -991,12 +1296,12 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
                       </p>
                       <div class="bg-list dark-bg-list">
                         ${ISLAMIC_EVENT_IDS.map((id) => {
-                          const val = config.backgrounds_dark?.[id] ?? '';
+                          const val = theme.backgrounds_dark[id] ?? '';
                           const resolved = resolveEventBackground(
                             id,
-                            config.backgrounds_dark,
+                            theme.backgrounds,
                             'dark',
-                            undefined,
+                            theme.backgrounds_dark,
                             true
                           );
                           return html`
@@ -1012,13 +1317,7 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
                                 class="bg-input"
                                 .hass=${this.hass}
                                 .data=${{ url: val }}
-                                .schema=${[
-                                  {
-                                    name: 'url',
-                                    label: `${EVENT_LABELS[id].description} (Dark)`,
-                                    selector: { text: {} },
-                                  },
-                                ]}
+                                .schema=${DARK_BG_SCHEMAS[id]}
                                 .computeLabel=${this._computeLabel}
                                 @value-changed=${(
                                   ev: CustomEvent<{ value: { url?: string } }>
@@ -1054,13 +1353,13 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
               .hass=${this.hass}
               .data=${{
                 language: effectiveLanguage,
-                time_format: config.time_format ?? DEFAULT_CONFIG.time_format,
+                time_format: norm.time_format,
               }}
               .schema=${REGION_SCHEMA}
               .computeLabel=${this._computeLabel}
               @value-changed=${(
                 ev: CustomEvent<{ value: Record<string, unknown> }>
-              ) => this._updateConfig(ev.detail.value)}
+              ) => this._updateTopLevel(ev.detail.value)}
             ></ha-form>
           </div>
         </ha-expansion-panel>
@@ -1400,6 +1699,13 @@ export class IslamicPrayerTimesCardEditor extends LitElement {
     }
 
     .dark-bg-list {
+      margin-top: 10px;
+    }
+
+    .font-size-body {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
       margin-top: 10px;
     }
 

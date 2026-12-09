@@ -1,4 +1,4 @@
-import { LitElement, html, nothing } from 'lit';
+import { LitElement, PropertyValues, html, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import { classMap } from 'lit/directives/class-map.js';
@@ -7,6 +7,7 @@ import {
   CARD_VERSION,
   DEFAULT_CONFIG,
   EDITOR_TAG,
+  PRAYER_ORDER,
 } from './const.js';
 import './editor.js';
 import { cardStyles } from './styles.js';
@@ -16,14 +17,19 @@ import {
   IslamicEventInfo,
   IslamicPrayerTimesCardConfig,
   LovelaceCardEditor,
+  NormalizedCardConfig,
+  PrayerKey,
   PrayerScheduleSummary,
 } from './types.js';
 import {
-  clampFontScale,
-  clampOverlayOpacity,
+  buildFontSizeCssVars,
   isHassDarkMode,
   resolveEventBackground,
 } from './utils/backgrounds.js';
+import {
+  extractNormalizedFontSizes,
+  normalizeConfig,
+} from './utils/config.js';
 import {
   detectIslamicEvent,
   formatGregorianDate,
@@ -39,6 +45,7 @@ import {
   computePrayerSchedule,
   formatCountdown,
   formatPrayerTime,
+  resolvePrayerEntityId,
 } from './utils/prayer-times.js';
 
 const EVENT_ICONS: Record<IslamicEventId, string> = {
@@ -55,10 +62,22 @@ export class IslamicPrayerTimesCard extends LitElement {
   @state() private _config: IslamicPrayerTimesCardConfig = { ...DEFAULT_CONFIG };
   @state() private _now: Date = new Date();
 
+  private _norm: NormalizedCardConfig = normalizeConfig(DEFAULT_CONFIG);
   private _timerId?: number;
   private _darkMediaQuery?: MediaQueryList;
+  private _resolvedEntityIds: Partial<Record<PrayerKey, string>> = {};
+
   private _handleMediaChange = (): void => {
     this.requestUpdate();
+  };
+
+  private _handleVisibilityChange = (): void => {
+    if (typeof document !== 'undefined' && document.hidden) {
+      this._stopTimer();
+    } else {
+      this._now = new Date();
+      this._scheduleNextMinuteTick();
+    }
   };
 
   static styles = cardStyles;
@@ -72,14 +91,17 @@ export class IslamicPrayerTimesCard extends LitElement {
       type: `custom:${CARD_TAG}`,
       layout: 'horizontal',
       language: 'auto',
-      show_sunrise: false,
-      show_midnight: false,
       time_format: 'auto',
-      countdown_format: 'hh:mm:ss',
-      hijri_offset: 0,
-      preview_event: 'auto',
-      overlay_opacity: 0.55,
-      overlay_style: 'auto',
+      sections: {
+        header: { enabled: true },
+        countdown: { enabled: true },
+        prayers: { enabled: true },
+        footer: { enabled: false },
+      },
+      theme: {
+        overlay_style: 'auto',
+        overlay_opacity: 0.55,
+      },
     };
   }
 
@@ -88,26 +110,33 @@ export class IslamicPrayerTimesCard extends LitElement {
       throw new Error('Invalid Islamic Prayer Times Card configuration');
     }
 
-    this._config = {
-      ...DEFAULT_CONFIG,
-      ...config,
-      entities: { ...(config.entities ?? {}) },
-      backgrounds: { ...(config.backgrounds ?? {}) },
-      backgrounds_dark: { ...(config.backgrounds_dark ?? {}) },
-    };
+    this._resolvedEntityIds = {};
+    this._config = { ...config };
+    this._norm = normalizeConfig(config);
   }
 
   public getCardSize(): number {
-    const layout = this._config.layout ?? 'horizontal';
-    if (layout === 'horizontal') {
-      return this._config.compact ? 3 : 4;
+    const norm = this._norm;
+    const showPrayers = norm.sections.prayers.enabled;
+    const showCountdown = norm.sections.countdown.enabled;
+    const hasFooter =
+      norm.sections.footer.enabled &&
+      (norm.sections.footer.show_sunrise || norm.sections.footer.show_midnight);
+
+    if (norm.layout === 'horizontal') {
+      if (!showPrayers) {
+        return hasFooter ? 3 : 2;
+      }
+      if (!showCountdown) {
+        return 2;
+      }
+      return norm.compact ? 3 : 4;
     }
 
-    let rows = 5;
-    if (this._config.show_sunrise ?? false) rows += 1;
-    if (this._config.show_midnight ?? false) rows += 1;
-    const base = this._config.compact ? 4 : 5;
-    return base + Math.ceil(rows / 3);
+    const base = showCountdown ? (norm.compact ? 3 : 4) : 1;
+    const listSize = showPrayers ? 2 : 0;
+    const footerSize = hasFooter ? 1 : 0;
+    return Math.max(2, base + listSize + footerSize);
   }
 
   public getGridOptions(): {
@@ -116,13 +145,18 @@ export class IslamicPrayerTimesCard extends LitElement {
     rows: number | 'auto';
     min_rows?: number;
   } {
-    const layout = this._config.layout ?? 'horizontal';
-    if (layout === 'horizontal') {
+    const norm = this._norm;
+    if (norm.layout === 'horizontal') {
       return {
         columns: 12,
         min_columns: 6,
         rows: 'auto',
-        min_rows: this._config.compact ? 3 : 4,
+        min_rows:
+          !norm.sections.prayers.enabled || !norm.sections.countdown.enabled
+            ? 2
+            : norm.compact
+            ? 3
+            : 4,
       };
     }
 
@@ -133,10 +167,77 @@ export class IslamicPrayerTimesCard extends LitElement {
     };
   }
 
+  private _getVisiblePrayerKeys(): PrayerKey[] {
+    const footer = this._norm.sections.footer;
+    const showSunrise = footer.enabled && footer.show_sunrise;
+    const showMidnight = footer.enabled && footer.show_midnight;
+    return PRAYER_ORDER.filter((key) => {
+      if (key === 'sunrise' && !showSunrise) return false;
+      if (key === 'midnight' && !showMidnight) return false;
+      return true;
+    });
+  }
+
+  protected shouldUpdate(changedProps: PropertyValues): boolean {
+    if (!this.hasUpdated || changedProps.has('_config') || changedProps.has('_now')) {
+      return true;
+    }
+
+    if (!changedProps.has('hass')) {
+      return true;
+    }
+
+    const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
+    const newHass = this.hass;
+    if (!oldHass || !newHass) {
+      return true;
+    }
+
+    if (
+      oldHass.themes?.darkMode !== newHass.themes?.darkMode ||
+      oldHass.language !== newHass.language ||
+      oldHass.locale?.language !== newHass.locale?.language ||
+      oldHass.locale?.time_format !== newHass.locale?.time_format
+    ) {
+      return true;
+    }
+
+    for (const key of this._getVisiblePrayerKeys()) {
+      const prevEntityId = this._resolvedEntityIds[key];
+      let entityId = prevEntityId;
+      if (!entityId || !newHass.states?.[entityId]) {
+        entityId = resolvePrayerEntityId(key, newHass, this._config);
+        this._resolvedEntityIds[key] = entityId;
+      }
+      if (prevEntityId && prevEntityId !== entityId) {
+        return true;
+      }
+      if (!prevEntityId && !newHass.states?.[entityId]) {
+        const oldEntityId = resolvePrayerEntityId(key, oldHass, this._config);
+        if (oldEntityId !== entityId) {
+          return true;
+        }
+      }
+      const oldState = oldHass.states?.[entityId]?.state;
+      const newState = newHass.states?.[entityId]?.state;
+      if (oldState !== newState) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   public connectedCallback(): void {
     super.connectedCallback();
     this._now = new Date();
-    this._startTimer();
+    this._scheduleNextMinuteTick();
+    if (typeof document !== 'undefined') {
+      document.addEventListener(
+        'visibilitychange',
+        this._handleVisibilityChange
+      );
+    }
     if (
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function'
@@ -149,6 +250,12 @@ export class IslamicPrayerTimesCard extends LitElement {
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this._stopTimer();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener(
+        'visibilitychange',
+        this._handleVisibilityChange
+      );
+    }
     this._darkMediaQuery?.removeEventListener?.(
       'change',
       this._handleMediaChange
@@ -156,16 +263,22 @@ export class IslamicPrayerTimesCard extends LitElement {
     this._darkMediaQuery = undefined;
   }
 
-  private _startTimer(): void {
+  private _scheduleNextMinuteTick(): void {
     this._stopTimer();
-    this._timerId = window.setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) {
+      return;
+    }
+    const msIntoMinute = Date.now() % 60_000;
+    const delayMs = Math.max(250, 60_000 - msIntoMinute + 50);
+    this._timerId = window.setTimeout(() => {
       this._now = new Date();
-    }, 1000);
+      this._scheduleNextMinuteTick();
+    }, delayMs);
   }
 
   private _stopTimer(): void {
     if (this._timerId !== undefined) {
-      window.clearInterval(this._timerId);
+      window.clearTimeout(this._timerId);
       this._timerId = undefined;
     }
   }
@@ -197,7 +310,10 @@ export class IslamicPrayerTimesCard extends LitElement {
     eventInfo: IslamicEventInfo,
     lang: ResolvedLanguage
   ) {
-    if (!eventInfo.isSpecial) {
+    if (
+      !eventInfo.isSpecial ||
+      !this._norm.sections.header.show_event_badge
+    ) {
       return nothing;
     }
     const eventLabel = getLocalizedEventLabel(
@@ -215,6 +331,52 @@ export class IslamicPrayerTimesCard extends LitElement {
             >`
           : nothing}
       </span>
+    `;
+  }
+
+  private _renderSunNightFooter(
+    schedule: PrayerScheduleSummary,
+    lang: ResolvedLanguage
+  ) {
+    const sunrise = schedule.sunrise;
+    const midnight = schedule.midnight;
+    if (!sunrise && !midnight) {
+      return nothing;
+    }
+
+    const t = lang.translations;
+    const timeFormat = this._norm.time_format;
+    const showIcons = this._norm.sections.footer.show_icons;
+
+    return html`
+      <div class="sun-night-footer">
+        ${sunrise
+          ? html`
+              <div class="sun-night-item sunrise">
+                ${showIcons
+                  ? html`<ha-icon .icon=${sunrise.icon}></ha-icon>`
+                  : nothing}
+                <span class="sun-night-label">${t.prayers.sunrise}</span>
+                <span class="sun-night-time">
+                  ${formatPrayerTime(sunrise.time, timeFormat, this.hass)}
+                </span>
+              </div>
+            `
+          : nothing}
+        ${midnight
+          ? html`
+              <div class="sun-night-item midnight">
+                ${showIcons
+                  ? html`<ha-icon .icon=${midnight.icon}></ha-icon>`
+                  : nothing}
+                <span class="sun-night-label">${t.prayers.midnight}</span>
+                <span class="sun-night-time">
+                  ${formatPrayerTime(midnight.time, timeFormat, this.hass)}
+                </span>
+              </div>
+            `
+          : nothing}
+      </div>
     `;
   }
 
@@ -236,13 +398,10 @@ export class IslamicPrayerTimesCard extends LitElement {
     countdownText: string,
     lang: ResolvedLanguage
   ) {
-    const config = this._config;
+    const norm = this._norm;
+    const { header, countdown, prayers } = norm.sections;
     const t = lang.translations;
-    const timeFormat = config.time_format ?? 'auto';
-    const showHeader = config.show_header ?? true;
-    const showHijri = config.show_hijri_date ?? true;
-    const showGregorian = config.show_gregorian_date ?? true;
-    const showProgress = config.show_progress_bar ?? true;
+    const timeFormat = norm.time_format;
 
     const nextPrayer = schedule.nextPrayer;
     const nextName = nextPrayer ? t.prayers[nextPrayer.key] : '';
@@ -254,114 +413,168 @@ export class IslamicPrayerTimesCard extends LitElement {
       '--ipt-cols': String(Math.max(1, schedule.items.length)),
     };
 
-    return html`
-      <div class="h-top">
-        <div class="h-hero">
-          ${config.title
-            ? html`<span class="h-eyebrow">${config.title}</span>`
-            : nextPrayer
-            ? html`<span class="h-eyebrow">${t.ui.nextPrayer}</span>`
-            : nothing}
-          ${nextPrayer
-            ? html`
-                <div class="h-countdown">${countdownText}</div>
-                <div class="h-next-subtitle">
-                  <span>${nextName}</span>
-                  <span class="date-sep">·</span>
-                  <span class="h-next-time">${nextTimeStr}</span>
-                </div>
-              `
-            : nothing}
-        </div>
+    const showHeaderTitle = header.enabled && Boolean(header.title);
+    const showHeroBlock = countdown.enabled || showHeaderTitle;
+    const showTopRow = showHeroBlock || header.enabled;
+    const hasFooter = Boolean(schedule.sunrise || schedule.midnight);
+    const showDivider =
+      schedule.hasAnyEntity &&
+      ((countdown.enabled &&
+        countdown.show_progress_bar &&
+        Boolean(nextPrayer)) ||
+        (showTopRow && (prayers.enabled || hasFooter)));
 
-        ${showHeader
-          ? html`
-              <div class="h-meta">
-                ${this._renderEventPill(eventInfo, lang)}
-                ${showHijri || showGregorian
-                  ? html`
-                      <div class="h-dates">
-                        ${showHijri
-                          ? html`<span class="hijri-date">${hijriStr}</span>`
-                          : nothing}
-                        ${showGregorian
-                          ? html`<span class="gregorian-date"
-                              >${gregorianStr}</span
-                            >`
-                          : nothing}
-                      </div>
-                    `
-                  : nothing}
-              </div>
-            `
-          : nothing}
-      </div>
+    const heroAlignClass = countdown.alignment
+      ? `align-${countdown.alignment}`
+      : '';
+    const metaAlignClass = header.alignment
+      ? `align-${header.alignment}`
+      : '';
+
+    return html`
+      ${showTopRow
+        ? html`
+            <div
+              class=${classMap({
+                'h-top': true,
+                'only-meta': !showHeroBlock && header.enabled,
+              })}
+            >
+              ${showHeroBlock
+                ? html`
+                    <div class=${`h-hero ${heroAlignClass}`.trim()}>
+                      ${showHeaderTitle
+                        ? html`<span class="h-eyebrow">${header.title}</span>`
+                        : countdown.enabled &&
+                          countdown.show_label &&
+                          nextPrayer
+                        ? html`<span class="h-eyebrow"
+                            >${t.ui.nextPrayer}</span
+                          >`
+                        : nothing}
+                      ${countdown.enabled && nextPrayer
+                        ? html`
+                            <div class="h-countdown">${countdownText}</div>
+                            ${countdown.show_next_prayer
+                              ? html`
+                                  <div class="h-next-subtitle">
+                                    <span>${nextName}</span>
+                                    <span class="date-sep">·</span>
+                                    <span class="h-next-time"
+                                      >${nextTimeStr}</span
+                                    >
+                                  </div>
+                                `
+                              : nothing}
+                          `
+                        : nothing}
+                    </div>
+                  `
+                : nothing}
+
+              ${header.enabled
+                ? html`
+                    <div class=${`h-meta ${metaAlignClass}`.trim()}>
+                      ${this._renderEventPill(eventInfo, lang)}
+                      ${header.show_hijri || header.show_gregorian
+                        ? html`
+                            <div class="h-dates">
+                              ${header.show_hijri
+                                ? html`<span class="hijri-date"
+                                    >${hijriStr}</span
+                                  >`
+                                : nothing}
+                              ${header.show_gregorian
+                                ? html`<span class="gregorian-date"
+                                    >${gregorianStr}</span
+                                  >`
+                                : nothing}
+                            </div>
+                          `
+                        : nothing}
+                    </div>
+                  `
+                : nothing}
+            </div>
+          `
+        : nothing}
 
       ${schedule.hasAnyEntity
         ? html`
-            <div class="h-divider-wrap">
-              ${showProgress && nextPrayer
-                ? html`
-                    <div
-                      class="h-progress-track"
-                      role="progressbar"
-                      aria-valuemin="0"
-                      aria-valuemax="100"
-                      aria-valuenow=${Math.round(schedule.progressPercent)}
-                    >
-                      <div
-                        class="h-progress-fill"
-                        style=${styleMap({
-                          width: `${schedule.progressPercent.toFixed(1)}%`,
-                        })}
-                      ></div>
-                    </div>
-                  `
-                : html`<div class="h-divider-line"></div>`}
-            </div>
-
-            <div
-              class=${classMap({
-                'prayer-strip': true,
-                'many-items': schedule.items.length > 5,
-              })}
-              style=${styleMap(stripStyle)}
-            >
-              ${schedule.items.map((item) => {
-                const tileClasses = {
-                  'prayer-tile': true,
-                  passed: item.isPassed && !item.isCurrent && !item.isNext,
-                  current: item.isCurrent && !item.isNext,
-                  next: item.isNext,
-                };
-                const label = t.prayers[item.key];
-                const formattedTime = formatPrayerTime(
-                  item.time,
-                  timeFormat,
-                  this.hass
-                );
-
-                return html`
-                  <div
-                    class=${classMap(tileClasses)}
-                    title=${`${label}: ${formattedTime}`}
-                  >
-                    ${item.isNext ? html`<span class="tile-dot"></span>` : nothing}
-                    <div class="tile-header">
-                      <ha-icon .icon=${item.icon}></ha-icon>
-                      <span
-                        class=${classMap({
-                          'tile-name': true,
-                          arabic: lang.isArabicScript,
-                        })}
-                        >${label}</span
-                      >
-                    </div>
-                    <span class="tile-time">${formattedTime}</span>
+            ${showDivider
+              ? html`
+                  <div class="h-divider-wrap">
+                    ${countdown.enabled &&
+                    countdown.show_progress_bar &&
+                    nextPrayer
+                      ? html`
+                          <div
+                            class="h-progress-track"
+                            role="progressbar"
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                            aria-valuenow=${Math.round(
+                              schedule.progressPercent
+                            )}
+                          >
+                            <div
+                              class="h-progress-fill"
+                              style=${styleMap({
+                                width: `${schedule.progressPercent.toFixed(1)}%`,
+                              })}
+                            ></div>
+                          </div>
+                        `
+                      : html`<div class="h-divider-line"></div>`}
                   </div>
-                `;
-              })}
-            </div>
+                `
+              : nothing}
+            ${prayers.enabled
+              ? html`
+                  <div class="prayer-strip" style=${styleMap(stripStyle)}>
+                    ${schedule.items.map((item) => {
+                      const tileClasses = {
+                        'prayer-tile': true,
+                        passed:
+                          item.isPassed && !item.isCurrent && !item.isNext,
+                        current: item.isCurrent && !item.isNext,
+                        next: item.isNext,
+                      };
+                      const label = t.prayers[item.key];
+                      const formattedTime = formatPrayerTime(
+                        item.time,
+                        timeFormat,
+                        this.hass
+                      );
+
+                      return html`
+                        <div
+                          class=${classMap(tileClasses)}
+                          title=${`${label}: ${formattedTime}`}
+                        >
+                          ${item.isNext
+                            ? html`<span class="tile-dot"></span>`
+                            : nothing}
+                          <div class="tile-header">
+                            ${prayers.show_icons
+                              ? html`<ha-icon .icon=${item.icon}></ha-icon>`
+                              : nothing}
+                            <span
+                              class=${classMap({
+                                'tile-name': true,
+                                arabic: lang.isArabicScript,
+                              })}
+                              >${label}</span
+                            >
+                          </div>
+                          <span class="tile-time">${formattedTime}</span>
+                        </div>
+                      `;
+                    })}
+                  </div>
+                `
+              : nothing}
+            ${this._renderSunNightFooter(schedule, lang)}
           `
         : this._renderEmptyState(lang)}
     `;
@@ -375,44 +588,49 @@ export class IslamicPrayerTimesCard extends LitElement {
     countdownText: string,
     lang: ResolvedLanguage
   ) {
-    const config = this._config;
+    const norm = this._norm;
+    const { header, countdown, prayers } = norm.sections;
     const t = lang.translations;
-    const timeFormat = config.time_format ?? 'auto';
-    const showHeader = config.show_header ?? true;
-    const showHijri = config.show_hijri_date ?? true;
-    const showGregorian = config.show_gregorian_date ?? true;
-    const showProgress = config.show_progress_bar ?? true;
+    const timeFormat = norm.time_format;
 
     const nextPrayer = schedule.nextPrayer;
     const currentPrayer = schedule.currentPrayer;
     const nextName = nextPrayer ? t.prayers[nextPrayer.key] : '';
     const currentName = currentPrayer ? t.prayers[currentPrayer.key] : '';
 
+    const headerAlignClass = header.alignment
+      ? `align-${header.alignment}`
+      : '';
+    const heroAlignClass = countdown.alignment
+      ? `align-${countdown.alignment}`
+      : '';
+
     return html`
-      ${showHeader
+      ${header.enabled
         ? html`
-            <div class="header">
+            <div class=${`header ${headerAlignClass}`.trim()}>
               <div class="header-main">
-                ${config.title || eventInfo.isSpecial
+                ${header.title ||
+                (eventInfo.isSpecial && header.show_event_badge)
                   ? html`
                       <div class="title-row">
-                        ${config.title
-                          ? html`<h2 class="card-title">${config.title}</h2>`
+                        ${header.title
+                          ? html`<h2 class="card-title">${header.title}</h2>`
                           : nothing}
                         ${this._renderEventPill(eventInfo, lang)}
                       </div>
                     `
                   : nothing}
-                ${showHijri || showGregorian
+                ${header.show_hijri || header.show_gregorian
                   ? html`
                       <div class="dates">
-                        ${showHijri
+                        ${header.show_hijri
                           ? html`<span class="hijri-date">${hijriStr}</span>`
                           : nothing}
-                        ${showHijri && showGregorian
+                        ${header.show_hijri && header.show_gregorian
                           ? html`<span class="date-sep">•</span>`
                           : nothing}
-                        ${showGregorian
+                        ${header.show_gregorian
                           ? html`<span class="gregorian-date"
                               >${gregorianStr}</span
                             >`
@@ -425,29 +643,37 @@ export class IslamicPrayerTimesCard extends LitElement {
           `
         : nothing}
 
-      ${nextPrayer
+      ${countdown.enabled && nextPrayer
         ? html`
-            <div class="hero">
+            <div class=${`hero ${heroAlignClass}`.trim()}>
               <div class="hero-top">
                 <div class="hero-next-info">
-                  <span class="hero-eyebrow">${t.ui.nextPrayer}</span>
-                  <div class="hero-prayer-name">
-                    <span>${nextName}</span>
-                    <span class="hero-prayer-at">
-                      ${formatPrayerTime(
-                        schedule.nextPrayerTime,
-                        timeFormat,
-                        this.hass
-                      )}
-                    </span>
-                  </div>
+                  ${countdown.show_label
+                    ? html`<span class="hero-eyebrow"
+                        >${t.ui.nextPrayer}</span
+                      >`
+                    : nothing}
+                  ${countdown.show_next_prayer
+                    ? html`
+                        <div class="hero-prayer-name">
+                          <span>${nextName}</span>
+                          <span class="hero-prayer-at">
+                            ${formatPrayerTime(
+                              schedule.nextPrayerTime,
+                              timeFormat,
+                              this.hass
+                            )}
+                          </span>
+                        </div>
+                      `
+                    : nothing}
                 </div>
                 <div class="hero-countdown">
                   <div class="countdown-value">${countdownText}</div>
                   <div class="countdown-caption">${t.ui.remaining}</div>
                 </div>
               </div>
-              ${showProgress
+              ${countdown.show_progress_bar
                 ? html`
                     <div class="progress-wrap">
                       <div
@@ -481,101 +707,109 @@ export class IslamicPrayerTimesCard extends LitElement {
 
       ${schedule.hasAnyEntity
         ? html`
-            <div class="prayer-list">
-              ${schedule.items.map((item) => {
-                const rowClasses = {
-                  'prayer-row': true,
-                  passed: item.isPassed && !item.isCurrent && !item.isNext,
-                  current: item.isCurrent && !item.isNext,
-                  next: item.isNext,
-                };
-                const label = t.prayers[item.key];
-                const formattedTime = formatPrayerTime(
-                  item.time,
-                  timeFormat,
-                  this.hass
-                );
+            ${prayers.enabled
+              ? html`
+                  <div class="prayer-list">
+                    ${schedule.items.map((item) => {
+                      const rowClasses = {
+                        'prayer-row': true,
+                        'no-icon': !prayers.show_icons,
+                        passed:
+                          item.isPassed && !item.isCurrent && !item.isNext,
+                        current: item.isCurrent && !item.isNext,
+                        next: item.isNext,
+                      };
+                      const label = t.prayers[item.key];
+                      const formattedTime = formatPrayerTime(
+                        item.time,
+                        timeFormat,
+                        this.hass
+                      );
 
-                return html`
-                  <div class=${classMap(rowClasses)}>
-                    <div class="prayer-icon">
-                      <ha-icon .icon=${item.icon}></ha-icon>
-                    </div>
-                    <div class="prayer-name-wrap">
-                      <span class="prayer-name">${label}</span>
-                      ${item.isNext
-                        ? html`<span class="prayer-status-badge"
-                            >${t.ui.nextBadge}</span
-                          >`
-                        : item.isCurrent
-                        ? html`<span class="prayer-status-badge"
-                            >${t.ui.nowBadge}</span
-                          >`
-                        : nothing}
-                    </div>
-                    <span class="prayer-time">${formattedTime}</span>
+                      return html`
+                        <div class=${classMap(rowClasses)}>
+                          ${prayers.show_icons
+                            ? html`
+                                <div class="prayer-icon">
+                                  <ha-icon .icon=${item.icon}></ha-icon>
+                                </div>
+                              `
+                            : nothing}
+                          <div class="prayer-name-wrap">
+                            <span class="prayer-name">${label}</span>
+                            ${item.isNext
+                              ? html`<span class="prayer-status-badge"
+                                  >${t.ui.nextBadge}</span
+                                >`
+                              : item.isCurrent
+                              ? html`<span class="prayer-status-badge"
+                                  >${t.ui.nowBadge}</span
+                                >`
+                              : nothing}
+                          </div>
+                          <span class="prayer-time">${formattedTime}</span>
+                        </div>
+                      `;
+                    })}
                   </div>
-                `;
-              })}
-            </div>
+                `
+              : nothing}
+            ${this._renderSunNightFooter(schedule, lang)}
           `
         : this._renderEmptyState(lang)}
     `;
   }
 
   protected render() {
-    const config = this._config;
-    const layout = config.layout ?? 'horizontal';
-    const countdownFormat = config.countdown_format ?? 'hh:mm:ss';
-    const overlayOpacity = clampOverlayOpacity(config.overlay_opacity);
-    const overlayStyle = config.overlay_style ?? 'auto';
+    const norm = this._norm;
     const isDarkMode = isHassDarkMode(this.hass);
-    const fontScale = clampFontScale(config.font_scale);
 
     const haLanguage = this.hass?.locale?.language || this.hass?.language;
     const lang = resolveLanguage(
-      config.language,
-      config.use_arabic_names,
+      norm.language,
+      norm.use_arabic_names,
       haLanguage
     );
 
-    const hijri = getHijriDate(this._now, config.hijri_offset ?? 0);
-    const eventInfo = detectIslamicEvent(hijri, config.preview_event ?? 'auto');
+    const hijriOffset = norm.sections.header.hijri_offset;
+    const hijri = getHijriDate(this._now, hijriOffset);
+    const eventInfo = detectIslamicEvent(hijri, norm.theme.preview_event);
     const background = resolveEventBackground(
       eventInfo.id,
-      config.backgrounds,
-      overlayStyle,
-      config.backgrounds_dark,
+      norm.theme.backgrounds,
+      norm.theme.overlay_style,
+      norm.theme.backgrounds_dark,
       isDarkMode
     );
     const effectiveOverlayStyle = background.effectiveOverlayStyle;
-    const schedule = computePrayerSchedule(this.hass, config, this._now);
+    const schedule = computePrayerSchedule(this.hass, this._config, this._now);
 
     const gregorianStr = formatGregorianDate(this._now, lang.intlLocale);
     const hijriStr = formatHijriDate(
       hijri,
       lang.translations,
       lang.intlLocale,
-      this._now
+      this._now,
+      hijriOffset
     );
-    const countdownText = formatCountdown(
-      schedule.remainingMs,
-      countdownFormat
-    );
+    const countdownText = formatCountdown(schedule.remainingMs, 'hh:mm');
 
     const cardClasses = {
-      'layout-horizontal': layout === 'horizontal',
-      'layout-vertical': layout === 'vertical',
+      'layout-horizontal': norm.layout === 'horizontal',
+      'layout-vertical': norm.layout === 'vertical',
+      'no-prayers': !norm.sections.prayers.enabled,
+      'no-countdown': !norm.sections.countdown.enabled,
       'theme-native': background.isThemeNative,
       'has-media': !background.isThemeNative,
       'scrim-dark': !background.isThemeNative && effectiveOverlayStyle === 'dark',
       'scrim-light': !background.isThemeNative && effectiveOverlayStyle === 'light',
-      compact: Boolean(config.compact),
+      compact: norm.compact,
     };
 
     const cardInlineStyles: Record<string, string> = {
       '--ipt-accent': background.accentColor,
-      '--ipt-font-scale': String(fontScale),
+      '--ipt-font-scale': String(norm.font_scale),
+      ...buildFontSizeCssVars(extractNormalizedFontSizes(norm)),
     };
 
     const bgLayerStyles: Record<string, string> = {
@@ -586,7 +820,7 @@ export class IslamicPrayerTimesCard extends LitElement {
       ? {}
       : {
           background: this._buildScrimBackground(
-            overlayOpacity,
+            norm.theme.overlay_opacity,
             effectiveOverlayStyle
           ),
         };
@@ -604,7 +838,7 @@ export class IslamicPrayerTimesCard extends LitElement {
           : nothing}
 
         <div class="card-content">
-          ${layout === 'vertical'
+          ${norm.layout === 'vertical'
             ? this._renderVerticalContent(
                 schedule,
                 eventInfo,

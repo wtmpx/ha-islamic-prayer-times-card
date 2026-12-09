@@ -178,29 +178,54 @@ export const DEFAULT_BACKGROUND_VARIANTS: readonly DefaultBackgroundVariant[] = 
   { id: 'geometric', label: 'Geometric', filename: 'default_geometric.webp' },
 ] as const;
 
-export const DEFAULT_CONFIG: Omit<Required<IslamicPrayerTimesCardConfig>, 'title'> & {
-  title?: string;
-} = {
+export const OBLIGATORY_PRAYER_ORDER: readonly PrayerKey[] = [
+  'fajr',
+  'dhuhr',
+  'asr',
+  'maghrib',
+  'isha',
+] as const;
+
+export const FONT_SIZE_MIN_PCT = 60;
+export const FONT_SIZE_MAX_PCT = 180;
+export const FONT_SIZE_DEFAULT_PCT = 100;
+export const FONT_SIZE_STEP_PCT = 5;
+
+export const DEFAULT_CONFIG: IslamicPrayerTimesCardConfig = {
   type: `custom:${CARD_TAG}`,
-  title: undefined,
   layout: 'horizontal',
-  entities: {},
-  show_sunrise: false,
-  show_midnight: false,
-  show_header: true,
-  show_hijri_date: true,
-  show_gregorian_date: true,
-  show_progress_bar: true,
-  time_format: 'auto',
-  countdown_format: 'hh:mm:ss',
   language: 'auto',
-  use_arabic_names: false,
-  hijri_offset: 0,
-  preview_event: 'auto',
-  overlay_opacity: 0.55,
-  overlay_style: 'auto',
-  font_scale: 1,
-  backgrounds: {},
-  backgrounds_dark: {},
+  time_format: 'auto',
   compact: false,
+  font_scale: 1,
+  sections: {
+    header: {
+      enabled: true,
+      show_hijri: true,
+      show_gregorian: true,
+      show_event_badge: true,
+      hijri_offset: 0,
+    },
+    countdown: {
+      enabled: true,
+      show_label: true,
+      show_next_prayer: true,
+      show_progress_bar: true,
+    },
+    prayers: {
+      enabled: true,
+      show_icons: true,
+    },
+    footer: {
+      enabled: false,
+      show_sunrise: true,
+      show_midnight: true,
+      show_icons: true,
+    },
+  },
+  theme: {
+    preview_event: 'auto',
+    overlay_style: 'auto',
+    overlay_opacity: 0.55,
+  },
 };

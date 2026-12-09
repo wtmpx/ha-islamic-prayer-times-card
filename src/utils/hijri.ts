@@ -18,6 +18,53 @@ const HIJRI_CALENDAR_LOCALES = [
 ] as const;
 
 let cachedFormatter: Intl.DateTimeFormat | null | undefined;
+const gregorianFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const hijriMonthFormatterCache = new Map<string, Intl.DateTimeFormat | null>();
+const MAX_FORMATTER_CACHE = 32;
+
+function getCachedGregorianFormatter(localeKey: string): Intl.DateTimeFormat {
+  const existing = gregorianFormatterCache.get(localeKey);
+  if (existing) {
+    return existing;
+  }
+  if (gregorianFormatterCache.size >= MAX_FORMATTER_CACHE) {
+    gregorianFormatterCache.clear();
+  }
+  const formatter = new Intl.DateTimeFormat(localeKey || undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  gregorianFormatterCache.set(localeKey, formatter);
+  return formatter;
+}
+
+function getCachedHijriMonthFormatter(
+  intlLocale: string
+): Intl.DateTimeFormat | null {
+  if (hijriMonthFormatterCache.has(intlLocale)) {
+    return hijriMonthFormatterCache.get(intlLocale) ?? null;
+  }
+  if (hijriMonthFormatterCache.size >= MAX_FORMATTER_CACHE) {
+    hijriMonthFormatterCache.clear();
+  }
+  try {
+    const formatter = new Intl.DateTimeFormat(
+      `${intlLocale}-u-ca-islamic-umalqura`,
+      { month: 'long' }
+    );
+    const resolved = formatter.resolvedOptions();
+    if (resolved.calendar && resolved.calendar.startsWith('islamic')) {
+      hijriMonthFormatterCache.set(intlLocale, formatter);
+      return formatter;
+    }
+  } catch {
+    // Fall through to cache null
+  }
+  hijriMonthFormatterCache.set(intlLocale, null);
+  return null;
+}
 
 function getHijriFormatter(): Intl.DateTimeFormat | null {
   if (cachedFormatter !== undefined) {
@@ -269,7 +316,8 @@ export function formatHijriDate(
   hijri: HijriDateInfo,
   translations: CardTranslations,
   intlLocale?: string,
-  referenceDate?: Date
+  referenceDate?: Date,
+  offsetDays = 0
 ): string {
   const baseLang = extractBaseLanguage(intlLocale);
 
@@ -281,21 +329,27 @@ export function formatHijriDate(
   }
 
   // For other HA locales (e.g. fa, bs, bn, es), try native Intl month name
+  // applying the same hijri_offset so month boundaries stay aligned
   if (intlLocale && referenceDate) {
-    try {
-      const monthFmt = new Intl.DateTimeFormat(
-        `${intlLocale}-u-ca-islamic-umalqura`,
-        { month: 'long' }
-      );
-      const resolved = monthFmt.resolvedOptions();
-      if (resolved.calendar && resolved.calendar.startsWith('islamic')) {
-        const localizedMonth = monthFmt.format(referenceDate);
+    const monthFmt = getCachedHijriMonthFormatter(intlLocale);
+    if (monthFmt) {
+      try {
+        const clampedOffset = clampHijriOffset(offsetDays);
+        const shiftedDate = new Date(
+          referenceDate.getFullYear(),
+          referenceDate.getMonth(),
+          referenceDate.getDate() + clampedOffset,
+          12,
+          0,
+          0
+        );
+        const localizedMonth = monthFmt.format(shiftedDate);
         if (localizedMonth && !/^\d+$/.test(localizedMonth)) {
           return `${hijri.day} ${localizedMonth} ${hijri.year} ${translations.hijriEra}`;
         }
+      } catch {
+        // Fall through to dictionary
       }
-    } catch {
-      // Fall through to dictionary
     }
   }
 
@@ -306,12 +360,7 @@ export function formatHijriDate(
 
 export function formatGregorianDate(date: Date, locale?: string): string {
   try {
-    return new Intl.DateTimeFormat(locale || undefined, {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    }).format(date);
+    return getCachedGregorianFormatter(locale || '').format(date);
   } catch {
     return date.toDateString();
   }

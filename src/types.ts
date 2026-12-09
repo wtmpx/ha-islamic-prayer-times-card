@@ -51,30 +51,184 @@ export interface EventBackgroundsConfig {
   islamic_new_year?: string;
 }
 
+export type TextAlignmentOption = 'start' | 'center' | 'end';
+
+export interface HeaderFontSizesConfig {
+  /** Title / eyebrow size in % (60–180, default 100) */
+  title?: number;
+  /** Hijri date size in % (60–180, default 100) */
+  hijri_date?: number;
+  /** Gregorian date size in % (60–180, default 100) */
+  gregorian_date?: number;
+  /** Islamic event badge size in % (60–180, default 100) */
+  event_badge?: number;
+}
+
+export interface CountdownFontSizesConfig {
+  /** Main HH:MM countdown size in % (60–180, default 100) */
+  countdown?: number;
+  /** Next prayer name & time subtitle size in % (60–180, default 100) */
+  next_prayer?: number;
+}
+
+export interface PrayersFontSizesConfig {
+  /** Prayer tile / row name size in % (60–180, default 100) */
+  name?: number;
+  /** Prayer tile / row time size in % (60–180, default 100) */
+  time?: number;
+}
+
+export interface HeaderSectionConfig {
+  enabled?: boolean;
+  title?: string;
+  alignment?: TextAlignmentOption;
+  show_hijri?: boolean;
+  show_gregorian?: boolean;
+  show_event_badge?: boolean;
+  hijri_offset?: number;
+  font_sizes?: HeaderFontSizesConfig;
+}
+
+export interface CountdownSectionConfig {
+  enabled?: boolean;
+  alignment?: TextAlignmentOption;
+  show_label?: boolean;
+  show_next_prayer?: boolean;
+  show_progress_bar?: boolean;
+  font_sizes?: CountdownFontSizesConfig;
+}
+
+export interface PrayersSectionConfig {
+  enabled?: boolean;
+  show_icons?: boolean;
+  font_sizes?: PrayersFontSizesConfig;
+}
+
+export interface FooterSectionConfig {
+  enabled?: boolean;
+  show_sunrise?: boolean;
+  show_midnight?: boolean;
+  show_icons?: boolean;
+  /** Sunrise & Midnight footer size in % (60–180, default 100) */
+  font_size?: number;
+}
+
+export interface CardSectionsConfig {
+  header?: HeaderSectionConfig;
+  countdown?: CountdownSectionConfig;
+  prayers?: PrayersSectionConfig;
+  footer?: FooterSectionConfig;
+}
+
+export interface CardThemeConfig {
+  preview_event?: PreviewEventOption;
+  overlay_style?: OverlayStyleOption;
+  overlay_opacity?: number;
+  backgrounds?: EventBackgroundsConfig;
+  backgrounds_dark?: EventBackgroundsConfig;
+}
+
+/** Flat font size map (percentage 60–180, default 100) used internally and for legacy overrides */
+export interface FontSizesConfig {
+  title?: number;
+  countdown?: number;
+  next_prayer?: number;
+  hijri_date?: number;
+  gregorian_date?: number;
+  event_badge?: number;
+  prayer_name?: number;
+  prayer_time?: number;
+  footer?: number;
+}
+
 export interface IslamicPrayerTimesCardConfig {
   type: string;
-  title?: string;
   layout?: CardLayoutOption;
+  language?: LanguageOption;
+  time_format?: TimeFormatOption;
+  compact?: boolean;
+  font_scale?: number;
+  /** Structured section configuration (clock-weather-card style) */
+  sections?: CardSectionsConfig;
+  /** Structured theme & backgrounds configuration */
+  theme?: CardThemeConfig;
   entities?: PrayerEntitiesConfig;
+
+  /* --- Legacy flat keys (still fully supported for backwards compatibility) --- */
+  title?: string;
+  show_prayers?: boolean;
+  show_prayer_icons?: boolean;
   show_sunrise?: boolean;
   show_midnight?: boolean;
   show_header?: boolean;
+  show_event_badge?: boolean;
   show_hijri_date?: boolean;
   show_gregorian_date?: boolean;
+  show_countdown?: boolean;
+  show_next_prayer_label?: boolean;
+  show_next_prayer_time?: boolean;
   show_progress_bar?: boolean;
-  time_format?: TimeFormatOption;
+  /** @deprecated Ignored; the card always renders a battery-friendly HH:MM countdown */
   countdown_format?: CountdownFormatOption;
-  language?: LanguageOption;
   /** @deprecated Prefer `language: 'ar'`; still supported for backwards compatibility */
   use_arabic_names?: boolean;
   hijri_offset?: number;
   preview_event?: PreviewEventOption;
   overlay_opacity?: number;
   overlay_style?: OverlayStyleOption;
-  font_scale?: number;
+  font_sizes?: FontSizesConfig;
   backgrounds?: EventBackgroundsConfig;
   backgrounds_dark?: EventBackgroundsConfig;
-  compact?: boolean;
+}
+
+export interface NormalizedCardConfig {
+  type: string;
+  layout: CardLayoutOption;
+  language: LanguageOption;
+  use_arabic_names: boolean;
+  time_format: TimeFormatOption;
+  compact: boolean;
+  font_scale: number;
+  entities: PrayerEntitiesConfig;
+  sections: {
+    header: {
+      enabled: boolean;
+      title?: string;
+      alignment?: TextAlignmentOption;
+      show_hijri: boolean;
+      show_gregorian: boolean;
+      show_event_badge: boolean;
+      hijri_offset: number;
+      font_sizes: HeaderFontSizesConfig;
+    };
+    countdown: {
+      enabled: boolean;
+      alignment?: TextAlignmentOption;
+      show_label: boolean;
+      show_next_prayer: boolean;
+      show_progress_bar: boolean;
+      font_sizes: CountdownFontSizesConfig;
+    };
+    prayers: {
+      enabled: boolean;
+      show_icons: boolean;
+      font_sizes: PrayersFontSizesConfig;
+    };
+    footer: {
+      enabled: boolean;
+      show_sunrise: boolean;
+      show_midnight: boolean;
+      show_icons: boolean;
+      font_size?: number;
+    };
+  };
+  theme: {
+    preview_event: PreviewEventOption;
+    overlay_style: OverlayStyleOption;
+    overlay_opacity: number;
+    backgrounds: EventBackgroundsConfig;
+    backgrounds_dark: EventBackgroundsConfig;
+  };
 }
 
 export interface HassEntity {
@@ -161,7 +315,12 @@ export interface PrayerScheduleItem {
 }
 
 export interface PrayerScheduleSummary {
+  /** The 5 obligatory daily prayers (Fajr, Dhuhr, Asr, Maghrib, Isha) */
   items: PrayerScheduleItem[];
+  /** Optional Sunrise marker displayed in the bottom-left footer when enabled */
+  sunrise: PrayerScheduleItem | null;
+  /** Optional Islamic Midnight marker displayed in the bottom-right footer when enabled */
+  midnight: PrayerScheduleItem | null;
   currentPrayer: PrayerScheduleItem | null;
   nextPrayer: PrayerScheduleItem | null;
   previousPrayerTime: Date | null;

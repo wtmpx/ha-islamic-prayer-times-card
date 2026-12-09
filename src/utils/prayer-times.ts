@@ -1,6 +1,7 @@
 import {
   DEFAULT_ENTITIES,
   ENTITY_SUFFIX_PATTERNS,
+  OBLIGATORY_PRAYER_ORDER,
   PRAYER_METADATA,
   PRAYER_ORDER,
 } from '../const.js';
@@ -13,8 +14,41 @@ import {
   PrayerScheduleSummary,
   TimeFormatOption,
 } from '../types.js';
+import { normalizeConfig } from './config.js';
 
-const MS_PER_DAY = 86_400_000;
+const TIME_ONLY_PATTERN = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/;
+
+const sensorIdsCache = new WeakMap<object, string[]>();
+const timeFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const MAX_TIME_FORMATTER_CACHE = 32;
+
+function getSensorEntityIds(states: HomeAssistant['states']): string[] {
+  const cached = sensorIdsCache.get(states);
+  if (cached) {
+    return cached;
+  }
+  const sensorIds = Object.keys(states).filter((id) =>
+    id.startsWith('sensor.')
+  );
+  sensorIdsCache.set(states, sensorIds);
+  return sensorIds;
+}
+
+/**
+ * Shifts a Date by a number of calendar days while preserving local wall-clock
+ * time across Daylight Saving Time transitions.
+ */
+function shiftLocalDays(date: Date, days: number): Date {
+  return new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate() + days,
+    date.getHours(),
+    date.getMinutes(),
+    date.getSeconds(),
+    date.getMilliseconds()
+  );
+}
 
 /**
  * Resolves the Home Assistant entity ID for a given prayer key:
@@ -42,9 +76,7 @@ export function resolvePrayerEntityId(
     return defaultId;
   }
 
-  const sensorIds = Object.keys(hass.states).filter((id) =>
-    id.startsWith('sensor.')
-  );
+  const sensorIds = getSensorEntityIds(hass.states);
   const patterns = ENTITY_SUFFIX_PATTERNS[key];
 
   // Prefer entities whose ID contains islamic_prayer_times
@@ -114,7 +146,7 @@ export function parsePrayerTime(
   }
 
   // Plain time string: HH:MM or HH:MM:SS
-  const timeOnlyMatch = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
+  const timeOnlyMatch = TIME_ONLY_PATTERN.exec(trimmed);
   if (timeOnlyMatch) {
     const hours = Number(timeOnlyMatch[1]);
     const minutes = Number(timeOnlyMatch[2]);
@@ -149,37 +181,21 @@ export function parsePrayerTime(
   return new Date(parsedMs);
 }
 
-/**
- * Computes the complete prayer schedule, active prayer, next prayer,
- * remaining countdown time, and progress bar percentage.
- */
-export function computePrayerSchedule(
+function buildScheduleItem(
+  key: PrayerKey,
   hass: HomeAssistant | undefined,
   config: IslamicPrayerTimesCardConfig,
   now: Date
-): PrayerScheduleSummary {
-  const showSunrise = config.show_sunrise ?? false;
-  const showMidnight = config.show_midnight ?? false;
+): { item: PrayerScheduleItem; hasEntity: boolean } {
+  const meta = PRAYER_METADATA[key];
+  const entityId = resolvePrayerEntityId(key, hass, config);
+  const entity = hass?.states?.[entityId];
+  const rawState = entity?.state ?? null;
+  const time = parsePrayerTime(rawState, now);
 
-  const visibleKeys = PRAYER_ORDER.filter((key) => {
-    if (key === 'sunrise' && !showSunrise) return false;
-    if (key === 'midnight' && !showMidnight) return false;
-    return true;
-  });
-
-  let hasAnyEntity = false;
-
-  const items: PrayerScheduleItem[] = visibleKeys.map((key) => {
-    const meta = PRAYER_METADATA[key];
-    const entityId = resolvePrayerEntityId(key, hass, config);
-    const entity = hass?.states?.[entityId];
-    if (entity) {
-      hasAnyEntity = true;
-    }
-    const rawState = entity?.state ?? null;
-    const time = parsePrayerTime(rawState, now);
-
-    return {
+  return {
+    hasEntity: Boolean(entity),
+    item: {
       key,
       entityId,
       nameEn: meta.nameEn,
@@ -191,10 +207,75 @@ export function computePrayerSchedule(
       isPassed: false,
       isCurrent: false,
       isNext: false,
-    };
+    },
+  };
+}
+
+/**
+ * Computes the complete prayer schedule for the 5 obligatory prayers, active/next
+ * prayer, remaining countdown time, progress percentage, and optional Sunrise /
+ * Midnight footer markers.
+ */
+export function computePrayerSchedule(
+  hass: HomeAssistant | undefined,
+  config: IslamicPrayerTimesCardConfig,
+  now: Date
+): PrayerScheduleSummary {
+  const norm = normalizeConfig(config);
+  const showSunrise =
+    norm.sections.footer.enabled && norm.sections.footer.show_sunrise;
+  const showMidnight =
+    norm.sections.footer.enabled && norm.sections.footer.show_midnight;
+
+  let hasAnyEntity = false;
+
+  const items: PrayerScheduleItem[] = OBLIGATORY_PRAYER_ORDER.map((key) => {
+    const built = buildScheduleItem(key, hass, config, now);
+    if (built.hasEntity) {
+      hasAnyEntity = true;
+    }
+    return built.item;
   });
 
   const nowMs = now.getTime();
+  const fajrItem = items.find((item) => item.key === 'fajr' && item.time);
+
+  let sunrise: PrayerScheduleItem | null = null;
+  if (showSunrise) {
+    const built = buildScheduleItem('sunrise', hass, config, now);
+    if (built.hasEntity) {
+      hasAnyEntity = true;
+    }
+    if (built.item.time) {
+      built.item.isPassed = built.item.time.getTime() <= nowMs;
+    }
+    sunrise = built.item;
+  }
+
+  let midnight: PrayerScheduleItem | null = null;
+  if (showMidnight) {
+    const built = buildScheduleItem('midnight', hass, config, now);
+    if (built.hasEntity) {
+      hasAnyEntity = true;
+    }
+    // If Islamic Midnight is supplied as a plain post-midnight time string (e.g. "00:15")
+    // that falls before Fajr, anchor it to tonight (tomorrow's 00:xx) once Fajr has passed.
+    if (
+      fajrItem?.time &&
+      built.item.time &&
+      built.item.rawState &&
+      TIME_ONLY_PATTERN.test(built.item.rawState.trim()) &&
+      built.item.time.getTime() < fajrItem.time.getTime() &&
+      nowMs >= fajrItem.time.getTime()
+    ) {
+      built.item.time = shiftLocalDays(built.item.time, 1);
+    }
+    if (built.item.time) {
+      built.item.isPassed = built.item.time.getTime() <= nowMs;
+    }
+    midnight = built.item;
+  }
+
   const validItems = items.filter(
     (item): item is PrayerScheduleItem & { time: Date } => item.time !== null
   );
@@ -202,6 +283,8 @@ export function computePrayerSchedule(
   if (validItems.length === 0) {
     return {
       items,
+      sunrise,
+      midnight,
       currentPrayer: null,
       nextPrayer: null,
       previousPrayerTime: null,
@@ -234,21 +317,21 @@ export function computePrayerSchedule(
       previousPrayerTime = currentPrayer.time;
     } else {
       // Before first prayer of the day (e.g. before Fajr): estimate previous prayer
-      // using the latest prayer of the schedule shifted back by 24 hours.
+      // using the latest prayer of the schedule shifted back by 1 local day (DST-safe).
       const lastScheduled = futureItems[futureItems.length - 1];
-      const estimatedPrevMs = lastScheduled.time.getTime() - MS_PER_DAY;
+      const estimatedPrev = shiftLocalDays(lastScheduled.time, -1);
       previousPrayerTime =
-        estimatedPrevMs < nowMs
-          ? new Date(estimatedPrevMs)
+        estimatedPrev.getTime() < nowMs
+          ? estimatedPrev
           : new Date(nextPrayerTime.getTime() - 6 * 3_600_000);
     }
   } else {
     // All scheduled prayers for today have passed (e.g. after Isha before midnight):
-    // wrap next prayer to tomorrow's earliest prayer (Fajr).
+    // wrap next prayer to tomorrow's earliest obligatory prayer (Fajr), DST-safe.
     currentPrayer = pastItems[pastItems.length - 1];
     previousPrayerTime = currentPrayer.time;
     nextPrayer = pastItems[0];
-    nextPrayerTime = new Date(pastItems[0].time.getTime() + MS_PER_DAY);
+    nextPrayerTime = shiftLocalDays(pastItems[0].time, 1);
   }
 
   for (const item of items) {
@@ -281,6 +364,8 @@ export function computePrayerSchedule(
 
   return {
     items,
+    sunrise,
+    midnight,
     currentPrayer,
     nextPrayer,
     previousPrayerTime,
@@ -325,8 +410,24 @@ export function formatPrayerTime(
     }
   }
 
+  const cacheKey = `${locale ?? ''}|${String(options.hour12 ?? 'auto')}|${options.hour}`;
+  let formatter = timeFormatterCache.get(cacheKey);
+  if (!formatter) {
+    try {
+      if (timeFormatterCache.size >= MAX_TIME_FORMATTER_CACHE) {
+        timeFormatterCache.clear();
+      }
+      formatter = new Intl.DateTimeFormat(locale, options);
+      timeFormatterCache.set(cacheKey, formatter);
+    } catch {
+      const h = String(time.getHours()).padStart(2, '0');
+      const m = String(time.getMinutes()).padStart(2, '0');
+      return `${h}:${m}`;
+    }
+  }
+
   try {
-    return new Intl.DateTimeFormat(locale, options).format(time);
+    return formatter.format(time);
   } catch {
     const h = String(time.getHours()).padStart(2, '0');
     const m = String(time.getMinutes()).padStart(2, '0');
@@ -339,11 +440,11 @@ function pad2(value: number): string {
 }
 
 /**
- * Formats remaining milliseconds into HH:MM:SS or HH:MM.
+ * Formats remaining milliseconds into HH:MM (default) or HH:MM:SS.
  */
 export function formatCountdown(
   remainingMs: number,
-  format: CountdownFormatOption = 'hh:mm:ss'
+  format: CountdownFormatOption = 'hh:mm'
 ): string {
   const safeMs = Math.max(0, remainingMs);
 

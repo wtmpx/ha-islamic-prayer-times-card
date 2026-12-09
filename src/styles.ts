@@ -126,6 +126,16 @@ export const cardStyles = css`
     min-height: 168px;
   }
 
+  ha-card.layout-horizontal.no-prayers .card-content {
+    min-height: 0;
+    justify-content: center;
+  }
+
+  ha-card.layout-horizontal.no-countdown .card-content {
+    min-height: 0;
+    justify-content: center;
+  }
+
   .h-top {
     display: flex;
     justify-content: space-between;
@@ -142,8 +152,42 @@ export const cardStyles = css`
     flex: 1 1 auto;
   }
 
+  .h-hero.align-start {
+    align-items: flex-start;
+    text-align: start;
+  }
+
+  .h-hero.align-center {
+    align-items: center;
+    text-align: center;
+  }
+
+  .h-hero.align-center .h-countdown {
+    align-self: center;
+  }
+
+  .h-hero.align-center .h-next-subtitle {
+    justify-content: center;
+  }
+
+  .h-hero.align-end {
+    align-items: flex-end;
+    text-align: end;
+  }
+
+  .h-hero.align-end .h-countdown {
+    align-self: flex-end;
+  }
+
+  .h-hero.align-end .h-next-subtitle {
+    justify-content: flex-end;
+  }
+
   .h-eyebrow {
-    font-size: calc(clamp(0.76rem, 2.2cqi, 0.86rem) * var(--ipt-font-scale));
+    font-size: calc(
+      clamp(0.76rem, 2.2cqi, 0.86rem) * var(--ipt-font-scale) *
+        var(--ipt-fs-title, 1)
+    );
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -154,7 +198,10 @@ export const cardStyles = css`
   }
 
   .h-countdown {
-    font-size: calc(clamp(2.05rem, 8.2cqi, 3.2rem) * var(--ipt-font-scale));
+    font-size: calc(
+      clamp(2.05rem, 8.2cqi, 3.2rem) * var(--ipt-font-scale) *
+        var(--ipt-fs-countdown, 1)
+    );
     font-weight: 300;
     line-height: 1.02;
     letter-spacing: -0.02em;
@@ -167,7 +214,10 @@ export const cardStyles = css`
   }
 
   ha-card.layout-horizontal.compact .h-countdown {
-    font-size: calc(clamp(1.75rem, 7cqi, 2.5rem) * var(--ipt-font-scale));
+    font-size: calc(
+      clamp(1.75rem, 7cqi, 2.5rem) * var(--ipt-font-scale) *
+        var(--ipt-fs-countdown, 1)
+    );
   }
 
   .h-next-subtitle {
@@ -176,7 +226,10 @@ export const cardStyles = css`
     flex-wrap: wrap;
     gap: 4px 7px;
     margin-top: 3px;
-    font-size: calc(clamp(1rem, 3.2cqi, 1.2rem) * var(--ipt-font-scale));
+    font-size: calc(
+      clamp(1rem, 3.2cqi, 1.2rem) * var(--ipt-font-scale) *
+        var(--ipt-fs-next-prayer, 1)
+    );
     font-weight: 600;
     color: var(--ipt-text-primary);
   }
@@ -199,6 +252,29 @@ export const cardStyles = css`
     flex: 0 1 auto;
   }
 
+  .h-meta.align-start,
+  .h-meta.align-start .h-dates {
+    align-items: flex-start;
+    text-align: start;
+  }
+
+  .h-meta.align-center,
+  .h-meta.align-center .h-dates {
+    align-items: center;
+    text-align: center;
+  }
+
+  .h-meta.align-end,
+  .h-meta.align-end .h-dates {
+    align-items: flex-end;
+    text-align: end;
+  }
+
+  .h-top.only-meta .h-meta {
+    max-width: 100%;
+    flex: 1 1 auto;
+  }
+
   .h-dates {
     display: flex;
     flex-direction: column;
@@ -216,6 +292,20 @@ export const cardStyles = css`
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .h-dates .hijri-date {
+    font-size: calc(
+      clamp(0.82rem, 2.5cqi, 0.96rem) * var(--ipt-font-scale) *
+        var(--ipt-fs-hijri-date, 1)
+    );
+  }
+
+  .h-dates .gregorian-date {
+    font-size: calc(
+      clamp(0.82rem, 2.5cqi, 0.96rem) * var(--ipt-font-scale) *
+        var(--ipt-fs-gregorian-date, 1)
+    );
   }
 
   .h-divider-wrap {
@@ -267,13 +357,23 @@ export const cardStyles = css`
     border-radius: calc(var(--ipt-radius) * 0.72);
     background: var(--ipt-row-bg);
     border: 1px solid var(--ipt-row-border);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
     min-width: 0;
     overflow: hidden;
     user-select: none;
     transition: background-color 0.2s ease, border-color 0.2s ease,
       opacity 0.2s ease;
+  }
+
+  ha-card.has-media .prayer-tile,
+  ha-card.has-media .event-pill,
+  ha-card.has-media .prayer-row {
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  ha-card.has-media .hero {
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
 
   ha-card.layout-horizontal.compact .prayer-tile {
@@ -322,7 +422,10 @@ export const cardStyles = css`
   }
 
   .tile-name {
-    font-size: calc(clamp(0.66rem, 1.9cqi, 0.82rem) * var(--ipt-font-scale));
+    font-size: calc(
+      clamp(0.66rem, 1.9cqi, 0.82rem) * var(--ipt-font-scale) *
+        var(--ipt-fs-prayer-name, 1)
+    );
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.015em;
@@ -335,11 +438,17 @@ export const cardStyles = css`
   .tile-name.arabic {
     text-transform: none;
     letter-spacing: 0;
-    font-size: calc(clamp(0.86rem, 2.6cqi, 1rem) * var(--ipt-font-scale));
+    font-size: calc(
+      clamp(0.86rem, 2.6cqi, 1rem) * var(--ipt-font-scale) *
+        var(--ipt-fs-prayer-name, 1)
+    );
   }
 
   .tile-time {
-    font-size: calc(clamp(0.88rem, 2.9cqi, 1.15rem) * var(--ipt-font-scale));
+    font-size: calc(
+      clamp(0.88rem, 2.9cqi, 1.15rem) * var(--ipt-font-scale) *
+        var(--ipt-fs-prayer-time, 1)
+    );
     font-weight: 700;
     line-height: 1.15;
     font-variant-numeric: tabular-nums;
@@ -350,7 +459,10 @@ export const cardStyles = css`
   }
 
   ha-card.layout-horizontal.compact .tile-time {
-    font-size: calc(clamp(0.8rem, 2.6cqi, 1rem) * var(--ipt-font-scale));
+    font-size: calc(
+      clamp(0.8rem, 2.6cqi, 1rem) * var(--ipt-font-scale) *
+        var(--ipt-fs-prayer-time, 1)
+    );
   }
 
   .tile-dot {
@@ -361,6 +473,51 @@ export const cardStyles = css`
     position: absolute;
     top: 5px;
     inset-inline-end: 5px;
+  }
+
+  /* Optional Sunrise (left) & Midnight (right) footer bar beneath prayer boxes */
+  .sun-night-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 2px;
+    font-size: calc(
+      clamp(0.76rem, 2.2cqi, 0.9rem) * var(--ipt-font-scale) *
+        var(--ipt-fs-footer, 1)
+    );
+    color: var(--ipt-text-secondary);
+  }
+
+  .sun-night-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .sun-night-item.midnight {
+    margin-inline-start: auto;
+  }
+
+  .sun-night-item ha-icon {
+    --mdc-icon-size: 15px;
+    color: var(--ipt-accent, var(--ipt-primary));
+    flex-shrink: 0;
+  }
+
+  .sun-night-label {
+    font-weight: 500;
+    color: var(--ipt-text-secondary);
+  }
+
+  .sun-night-time {
+    font-weight: 600;
+    color: var(--ipt-text-primary);
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+    unicode-bidi: isolate;
   }
 
   /* =========================================================
@@ -383,6 +540,30 @@ export const cardStyles = css`
     gap: 12px;
   }
 
+  .header.align-center {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .header.align-center .header-main,
+  .header.align-center .title-row,
+  .header.align-center .dates {
+    align-items: center;
+    justify-content: center;
+  }
+
+  .header.align-end {
+    justify-content: flex-end;
+    text-align: end;
+  }
+
+  .header.align-end .header-main,
+  .header.align-end .title-row,
+  .header.align-end .dates {
+    align-items: flex-end;
+    justify-content: flex-end;
+  }
+
   .header-main {
     display: flex;
     flex-direction: column;
@@ -399,7 +580,7 @@ export const cardStyles = css`
 
   .card-title {
     margin: 0;
-    font-size: calc(1.2rem * var(--ipt-font-scale));
+    font-size: calc(1.2rem * var(--ipt-font-scale) * var(--ipt-fs-title, 1));
     font-weight: 600;
     line-height: 1.25;
     color: var(--ipt-text-primary);
@@ -413,14 +594,15 @@ export const cardStyles = css`
     max-width: 100%;
     padding: 3px 10px;
     border-radius: 999px;
-    font-size: calc(clamp(0.74rem, 2.2cqi, 0.84rem) * var(--ipt-font-scale));
+    font-size: calc(
+      clamp(0.74rem, 2.2cqi, 0.84rem) * var(--ipt-font-scale) *
+        var(--ipt-fs-event-badge, 1)
+    );
     font-weight: 600;
     letter-spacing: 0.02em;
     background: var(--ipt-pill-bg);
     border: 1px solid var(--ipt-pill-border);
     color: var(--ipt-accent, var(--ipt-primary));
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -448,6 +630,18 @@ export const cardStyles = css`
     color: var(--ipt-text-secondary);
   }
 
+  .dates .hijri-date {
+    font-size: calc(
+      0.94rem * var(--ipt-font-scale) * var(--ipt-fs-hijri-date, 1)
+    );
+  }
+
+  .dates .gregorian-date {
+    font-size: calc(
+      0.94rem * var(--ipt-font-scale) * var(--ipt-fs-gregorian-date, 1)
+    );
+  }
+
   .hijri-date {
     font-weight: 600;
     color: var(--ipt-text-primary);
@@ -467,8 +661,6 @@ export const cardStyles = css`
     border-radius: calc(var(--ipt-radius) * 0.85);
     background: var(--ipt-row-bg);
     border: 1px solid var(--ipt-row-border);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
   }
 
   ha-card.layout-vertical.compact .hero {
@@ -483,6 +675,37 @@ export const cardStyles = css`
     gap: 12px;
   }
 
+  .hero.align-center .hero-top {
+    flex-direction: column;
+    text-align: center;
+    gap: 6px;
+  }
+
+  .hero.align-center .hero-next-info,
+  .hero.align-center .hero-prayer-name,
+  .hero.align-center .hero-countdown {
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .hero.align-end .hero-top {
+    flex-direction: row-reverse;
+  }
+
+  .hero.align-end .hero-next-info {
+    align-items: flex-end;
+    text-align: end;
+  }
+
+  .hero.align-end .hero-prayer-name {
+    justify-content: flex-end;
+  }
+
+  .hero.align-end .hero-countdown {
+    text-align: start;
+  }
+
   .hero-next-info {
     display: flex;
     flex-direction: column;
@@ -491,7 +714,7 @@ export const cardStyles = css`
   }
 
   .hero-eyebrow {
-    font-size: calc(0.8rem * var(--ipt-font-scale));
+    font-size: calc(0.8rem * var(--ipt-font-scale) * var(--ipt-fs-title, 1));
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.07em;
@@ -503,14 +726,19 @@ export const cardStyles = css`
     align-items: baseline;
     flex-wrap: wrap;
     gap: 4px 8px;
-    font-size: calc(clamp(1.25rem, 4.5cqi, 1.55rem) * var(--ipt-font-scale));
+    font-size: calc(
+      clamp(1.25rem, 4.5cqi, 1.55rem) * var(--ipt-font-scale) *
+        var(--ipt-fs-next-prayer, 1)
+    );
     font-weight: 700;
     line-height: 1.2;
     color: var(--ipt-text-primary);
   }
 
   .hero-prayer-at {
-    font-size: calc(0.98rem * var(--ipt-font-scale));
+    font-size: calc(
+      0.98rem * var(--ipt-font-scale) * var(--ipt-fs-next-prayer, 1)
+    );
     font-weight: 500;
     color: var(--ipt-text-secondary);
     font-variant-numeric: tabular-nums;
@@ -522,7 +750,10 @@ export const cardStyles = css`
   }
 
   .countdown-value {
-    font-size: calc(clamp(1.55rem, 5.5cqi, 2rem) * var(--ipt-font-scale));
+    font-size: calc(
+      clamp(1.55rem, 5.5cqi, 2rem) * var(--ipt-font-scale) *
+        var(--ipt-fs-countdown, 1)
+    );
     font-weight: 600;
     line-height: 1.08;
     letter-spacing: 0.01em;
@@ -533,7 +764,10 @@ export const cardStyles = css`
   }
 
   ha-card.layout-vertical.compact .countdown-value {
-    font-size: calc(clamp(1.3rem, 4.5cqi, 1.6rem) * var(--ipt-font-scale));
+    font-size: calc(
+      clamp(1.3rem, 4.5cqi, 1.6rem) * var(--ipt-font-scale) *
+        var(--ipt-fs-countdown, 1)
+    );
   }
 
   .countdown-caption {
@@ -586,11 +820,13 @@ export const cardStyles = css`
     border-radius: calc(var(--ipt-radius) * 0.7);
     background: var(--ipt-row-bg);
     border: 1px solid var(--ipt-row-border);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
     user-select: none;
     transition: background-color 0.2s ease, border-color 0.2s ease,
       opacity 0.2s ease;
+  }
+
+  .prayer-row.no-icon {
+    grid-template-columns: 1fr auto;
   }
 
   ha-card.layout-vertical.compact .prayer-row {
@@ -646,7 +882,9 @@ export const cardStyles = css`
   }
 
   .prayer-name {
-    font-size: calc(1.04rem * var(--ipt-font-scale));
+    font-size: calc(
+      1.04rem * var(--ipt-font-scale) * var(--ipt-fs-prayer-name, 1)
+    );
     font-weight: 500;
     color: var(--ipt-text-primary);
     white-space: nowrap;
@@ -672,7 +910,9 @@ export const cardStyles = css`
   }
 
   .prayer-time {
-    font-size: calc(1.08rem * var(--ipt-font-scale));
+    font-size: calc(
+      1.08rem * var(--ipt-font-scale) * var(--ipt-fs-prayer-time, 1)
+    );
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--ipt-text-primary);
@@ -747,7 +987,10 @@ export const cardStyles = css`
     }
 
     .tile-time {
-      font-size: calc(clamp(0.78rem, 2.6cqi, 0.98rem) * var(--ipt-font-scale));
+      font-size: calc(
+        clamp(0.78rem, 2.6cqi, 0.98rem) * var(--ipt-font-scale) *
+          var(--ipt-fs-prayer-time, 1)
+      );
       letter-spacing: -0.02em;
     }
 
@@ -756,15 +999,6 @@ export const cardStyles = css`
       height: 4px;
       top: 4px;
       inset-inline-end: 4px;
-    }
-  }
-
-  /* When optional Sunrise + Midnight (6-7 tiles) are enabled on narrow mobile screens,
-     allow graceful 3-column or 4-column wrapping instead of squeezing tiles unreadable */
-  @container prayer-card (max-width: 380px) {
-    .prayer-strip.many-items {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 6px;
     }
   }
 
@@ -787,14 +1021,36 @@ export const cardStyles = css`
       gap: 5px;
     }
 
-    .hero-top {
+    .hero-top,
+    .hero.align-end .hero-top {
       flex-direction: column;
       align-items: flex-start;
       gap: 6px;
     }
 
+    .hero.align-end .hero-next-info {
+      align-items: flex-start;
+      text-align: start;
+    }
+
+    .hero.align-end .hero-prayer-name {
+      justify-content: flex-start;
+    }
+
     .hero-countdown {
       text-align: start;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    ha-card,
+    .bg-layer,
+    .scrim,
+    .h-progress-fill,
+    .progress-fill,
+    .prayer-tile,
+    .prayer-row {
+      transition: none;
     }
   }
 `;

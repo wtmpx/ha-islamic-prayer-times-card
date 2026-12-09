@@ -1,5 +1,11 @@
 import {
+  FONT_SIZE_DEFAULT_PCT,
+  FONT_SIZE_MAX_PCT,
+  FONT_SIZE_MIN_PCT,
+} from '../const.js';
+import {
   EventBackgroundsConfig,
+  FontSizesConfig,
   HomeAssistant,
   IslamicEventId,
   OverlayStyleOption,
@@ -244,27 +250,65 @@ const EVENT_ACCENTS_LIGHT: Record<IslamicEventId, string> = {
 
 const CSS_GRADIENT_PATTERN =
   /^(repeating-)?(linear|radial|conic)-gradient\(/i;
+const FORBIDDEN_CSS_CHARS = /[\r\n\0;{}<>]/;
+const ALLOWED_URL_PATTERN = /^(?:\/(?!\/)|https?:\/\/|data:image\/)/i;
+
+function hasBalancedParens(input: string): boolean {
+  let depth = 0;
+  for (const ch of input) {
+    if (ch === '(') depth += 1;
+    else if (ch === ')') {
+      depth -= 1;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
+}
+
+function sanitizeImageUrl(rawUrl: string): string {
+  const cleaned = rawUrl.trim();
+  if (!cleaned || FORBIDDEN_CSS_CHARS.test(cleaned)) {
+    return '';
+  }
+  if (!ALLOWED_URL_PATTERN.test(cleaned)) {
+    return '';
+  }
+  const escaped = cleaned.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  return `url("${escaped}")`;
+}
 
 /**
- * Formats a user-supplied background string (either a CSS gradient or an image URL)
- * into a safe CSS background-image value.
+ * Formats and sanitizes a user-supplied background string (either a CSS gradient
+ * or an image URL) into a safe CSS background-image value.
+ * Rejects unsafe URL schemes (e.g. javascript:, data:text/html) and CSS breakout characters.
  */
 export function formatCustomBackgroundCss(rawValue: string): string {
   const trimmed = rawValue.trim();
-  if (!trimmed) {
+  if (!trimmed || FORBIDDEN_CSS_CHARS.test(trimmed)) {
     return '';
   }
 
   if (CSS_GRADIENT_PATTERN.test(trimmed)) {
+    if (
+      !trimmed.endsWith(')') ||
+      !hasBalancedParens(trimmed) ||
+      /url\s*\(/i.test(trimmed)
+    ) {
+      return '';
+    }
     return trimmed;
   }
 
-  if (/^url\(/i.test(trimmed)) {
-    return trimmed;
+  const urlWrapperMatch = /^url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)$/i.exec(
+    trimmed
+  );
+  if (urlWrapperMatch) {
+    const inner =
+      urlWrapperMatch[1] ?? urlWrapperMatch[2] ?? urlWrapperMatch[3] ?? '';
+    return sanitizeImageUrl(inner);
   }
 
-  const escaped = trimmed.replace(/"/g, '\\"');
-  return `url("${escaped}")`;
+  return sanitizeImageUrl(trimmed);
 }
 
 /**
@@ -319,8 +363,9 @@ export function resolveEventBackground(
     ? backgroundsDark?.[eventId]?.trim()
     : undefined;
   const customRaw = customDarkRaw || backgrounds?.[eventId]?.trim();
+  const formattedCustom = customRaw ? formatCustomBackgroundCss(customRaw) : '';
 
-  if (customRaw) {
+  if (formattedCustom) {
     const effectiveOverlayStyle = resolveOverlayStyle(
       overlayStyle,
       isDarkMode,
@@ -331,7 +376,7 @@ export function resolveEventBackground(
         ? EVENT_ACCENTS_LIGHT
         : EVENT_ACCENTS_DARK;
     return {
-      backgroundImage: formatCustomBackgroundCss(customRaw),
+      backgroundImage: formattedCustom,
       isThemeNative: false,
       isCustom: true,
       accentColor: accents[eventId] ?? accents.default,
@@ -371,4 +416,50 @@ export function clampFontScale(value?: number): number {
     return 1;
   }
   return Math.max(0.8, Math.min(1.4, Math.round(value * 100) / 100));
+}
+
+export function clampPercentFontSize(value?: number): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return undefined;
+  }
+  return Math.max(
+    FONT_SIZE_MIN_PCT,
+    Math.min(FONT_SIZE_MAX_PCT, Math.round(value))
+  );
+}
+
+const FONT_SIZE_CSS_VARS: Record<keyof FontSizesConfig, string> = {
+  title: '--ipt-fs-title',
+  countdown: '--ipt-fs-countdown',
+  next_prayer: '--ipt-fs-next-prayer',
+  hijri_date: '--ipt-fs-hijri-date',
+  gregorian_date: '--ipt-fs-gregorian-date',
+  event_badge: '--ipt-fs-event-badge',
+  prayer_name: '--ipt-fs-prayer-name',
+  prayer_time: '--ipt-fs-prayer-time',
+  footer: '--ipt-fs-footer',
+};
+
+/**
+ * Converts percentage font overrides (60–180%, default 100%) into unitless CSS
+ * scale multipliers so 100% matches the exact responsive default on any screen.
+ */
+export function buildFontSizeCssVars(
+  fontSizes?: FontSizesConfig
+): Record<string, string> {
+  const vars: Record<string, string> = {};
+  if (!fontSizes) {
+    return vars;
+  }
+  for (const key of Object.keys(FONT_SIZE_CSS_VARS) as Array<
+    keyof FontSizesConfig
+  >) {
+    const clamped = clampPercentFontSize(fontSizes[key]);
+    if (clamped !== undefined && clamped !== FONT_SIZE_DEFAULT_PCT) {
+      vars[FONT_SIZE_CSS_VARS[key]] = String(
+        Math.round((clamped / 100) * 1000) / 1000
+      );
+    }
+  }
+  return vars;
 }

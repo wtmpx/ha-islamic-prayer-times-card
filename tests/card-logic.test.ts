@@ -19,13 +19,23 @@ import {
   resolvePrayerEntityId,
 } from '../src/utils/prayer-times.js';
 import {
+  buildFontSizeCssVars,
   clampFontScale,
   clampOverlayOpacity,
+  clampPercentFontSize,
   formatCustomBackgroundCss,
   isHassDarkMode,
   resolveEventBackground,
   resolveOverlayStyle,
 } from '../src/utils/backgrounds.js';
+import {
+  extractNormalizedFontSizes,
+  normalizeConfig,
+  patchCountdownSection,
+  patchFooterSection,
+  patchHeaderSection,
+  patchPrayersSection,
+} from '../src/utils/config.js';
 import { HomeAssistant, IslamicPrayerTimesCardConfig } from '../src/types.js';
 
 describe('Hijri calendar & Islamic event detection', () => {
@@ -208,7 +218,12 @@ describe('Prayer times, entity resolution, countdown & formatting', () => {
       { ...baseConfig, show_sunrise: true, show_midnight: true },
       now
     );
-    assert.equal(withOptional.items.length, 7);
+    // Main prayer boxes always stay the 5 obligatory prayers; Sunrise & Midnight are separate footer markers
+    assert.equal(withOptional.items.length, 5);
+    assert.equal(withOptional.sunrise?.key, 'sunrise');
+    assert.ok(withOptional.sunrise?.time instanceof Date);
+    assert.equal(withOptional.midnight?.key, 'midnight');
+    assert.equal(withOptional.midnight?.time, null);
   });
 
   it('wraps to tomorrow Fajr after Isha has passed', () => {
@@ -232,11 +247,39 @@ describe('Prayer times, entity resolution, countdown & formatting', () => {
     assert.equal(Math.round(summary.progressPercent), 25); // 3h of 12h elapsed
   });
 
-  it('formats countdown in HH:MM:SS and HH:MM', () => {
-    assert.equal(formatCountdown(3_665_000, 'hh:mm:ss'), '01:01:05');
+  it('anchors plain post-midnight HH:MM strings on the midnight footer marker to tonight after Fajr', () => {
+    const evening = new Date(2026, 11, 4, 21, 0, 0);
+    const hass = makeHass({
+      'sensor.islamic_prayer_times_fajr_prayer': '05:30',
+      'sensor.islamic_prayer_times_dhuhr_prayer': '12:00',
+      'sensor.islamic_prayer_times_asr_prayer': '15:00',
+      'sensor.islamic_prayer_times_maghrib_prayer': '17:00',
+      'sensor.islamic_prayer_times_isha_prayer': '19:00',
+      'sensor.islamic_prayer_times_midnight_time': '00:15',
+    });
+
+    const summary = computePrayerSchedule(
+      hass,
+      { ...baseConfig, show_midnight: true },
+      evening
+    );
+    assert.equal(summary.items.length, 5);
+    assert.equal(summary.currentPrayer?.key, 'isha');
+    assert.equal(summary.nextPrayer?.key, 'fajr');
+    assert.equal(summary.midnight?.key, 'midnight');
+    assert.equal(summary.midnight?.time?.getDate(), 5);
+    assert.equal(summary.midnight?.time?.getHours(), 0);
+    assert.equal(summary.midnight?.time?.getMinutes(), 15);
+    assert.equal(summary.midnight?.isPassed, false);
+  });
+
+  it('formats countdown in HH:MM by default and supports HH:MM:SS', () => {
+    assert.equal(formatCountdown(3_665_000), '01:02');
     assert.equal(formatCountdown(3_665_000, 'hh:mm'), '01:02');
-    assert.equal(formatCountdown(0, 'hh:mm:ss'), '00:00:00');
+    assert.equal(formatCountdown(3_665_000, 'hh:mm:ss'), '01:01:05');
+    assert.equal(formatCountdown(0), '00:00');
     assert.equal(formatCountdown(0, 'hh:mm'), '00:00');
+    assert.equal(formatCountdown(0, 'hh:mm:ss'), '00:00:00');
   });
 
   it('respects 12h, 24h, and HA locale time formatting', () => {
@@ -284,15 +327,48 @@ describe('Event backgrounds & overlay helpers', () => {
     );
   });
 
-  it('formats custom background strings and clamps overlay opacity', () => {
+  it('sanitizes custom background strings and rejects unsafe URLs or CSS breakouts', () => {
     assert.equal(
       formatCustomBackgroundCss('/local/prayer-card/ramadan.webp'),
       'url("/local/prayer-card/ramadan.webp")'
     );
     assert.equal(
+      formatCustomBackgroundCss('url("/local/prayer-card/ramadan.webp")'),
+      'url("/local/prayer-card/ramadan.webp")'
+    );
+    assert.equal(
+      formatCustomBackgroundCss('https://example.com/bg.webp'),
+      'url("https://example.com/bg.webp")'
+    );
+    assert.equal(
       formatCustomBackgroundCss('radial-gradient(circle, #111, #000)'),
       'radial-gradient(circle, #111, #000)'
     );
+    // Reject unsafe schemes, protocol-relative URLs, CSS injection, and unbalanced gradients
+    assert.equal(formatCustomBackgroundCss('javascript:alert(1)'), '');
+    assert.equal(formatCustomBackgroundCss('url("javascript:alert(1)")'), '');
+    assert.equal(formatCustomBackgroundCss('data:text/html,<script>'), '');
+    assert.equal(formatCustomBackgroundCss('//evil.example/bg.png'), '');
+    assert.equal(
+      formatCustomBackgroundCss('/local/bg.webp"); color: red; --x: url("'),
+      ''
+    );
+    assert.equal(
+      formatCustomBackgroundCss('linear-gradient(#000, #fff); background: red'),
+      ''
+    );
+    assert.equal(
+      formatCustomBackgroundCss('linear-gradient(url(https://evil.example))'),
+      ''
+    );
+
+    // Invalid custom background falls back cleanly to theme-native/built-in artwork
+    const unsafeFallback = resolveEventBackground('default', {
+      default: 'javascript:alert(1)',
+    });
+    assert.equal(unsafeFallback.isThemeNative, true);
+    assert.equal(unsafeFallback.isCustom, false);
+
     assert.equal(clampOverlayOpacity(undefined), 0.55);
     assert.equal(clampOverlayOpacity(-0.2), 0);
     assert.equal(clampOverlayOpacity(1.5), 1);
@@ -300,6 +376,162 @@ describe('Event backgrounds & overlay helpers', () => {
     assert.equal(clampFontScale(0.5), 0.8);
     assert.equal(clampFontScale(1.15), 1.15);
     assert.equal(clampFontScale(2.0), 1.4);
+
+    assert.equal(clampPercentFontSize(20), 60);
+    assert.equal(clampPercentFontSize(100), 100);
+    assert.equal(clampPercentFontSize(125), 125);
+    assert.equal(clampPercentFontSize(250), 180);
+    assert.equal(clampPercentFontSize(undefined), undefined);
+
+    // 100% is omitted (CSS default 1); non-100% converts to unitless multiplier
+    const vars = buildFontSizeCssVars({
+      countdown: 120,
+      hijri_date: 100,
+      prayer_time: 85,
+      footer: 110,
+    });
+    assert.deepEqual(vars, {
+      '--ipt-fs-countdown': '1.2',
+      '--ipt-fs-prayer-time': '0.85',
+      '--ipt-fs-footer': '1.1',
+    });
+  });
+
+  it('normalizes both structured sections/theme config and legacy flat keys', () => {
+    const structured = normalizeConfig({
+      type: 'custom:islamic-prayer-times-card',
+      sections: {
+        header: {
+          enabled: true,
+          title: 'Home Prayers',
+          alignment: 'center',
+          show_gregorian: false,
+          hijri_offset: 1,
+          font_sizes: { hijri_date: 115 },
+        },
+        countdown: {
+          enabled: true,
+          alignment: 'center',
+          font_sizes: { countdown: 125 },
+        },
+        prayers: { enabled: false, show_icons: false },
+        footer: {
+          enabled: true,
+          show_sunrise: true,
+          show_midnight: false,
+          font_size: 95,
+        },
+      },
+      theme: {
+        overlay_style: 'auto',
+        overlay_opacity: 0.3,
+        backgrounds: { default: '/local/prayer-card/light/default.webp' },
+        backgrounds_dark: { default: '/local/prayer-card/dark/default.webp' },
+      },
+    });
+
+    assert.equal(structured.sections.header.title, 'Home Prayers');
+    assert.equal(structured.sections.header.alignment, 'center');
+    assert.equal(structured.sections.header.show_gregorian, false);
+    assert.equal(structured.sections.header.hijri_offset, 1);
+    assert.equal(structured.sections.prayers.enabled, false);
+    assert.equal(structured.sections.footer.enabled, true);
+    assert.equal(structured.sections.footer.show_sunrise, true);
+    assert.equal(structured.sections.footer.show_midnight, false);
+    assert.deepEqual(buildFontSizeCssVars(extractNormalizedFontSizes(structured)), {
+      '--ipt-fs-hijri-date': '1.15',
+      '--ipt-fs-countdown': '1.25',
+      '--ipt-fs-footer': '0.95',
+    });
+
+    // Legacy flat YAML still works seamlessly
+    const legacy = normalizeConfig({
+      type: 'custom:islamic-prayer-times-card',
+      title: 'Legacy Title',
+      show_sunrise: true,
+      show_header: false,
+      overlay_style: 'dark',
+      backgrounds: { default: '/local/legacy.webp' },
+    });
+    assert.equal(legacy.sections.header.enabled, false);
+    assert.equal(legacy.sections.header.title, 'Legacy Title');
+    assert.equal(legacy.sections.footer.enabled, true);
+    assert.equal(legacy.sections.footer.show_sunrise, true);
+    assert.equal(legacy.sections.footer.show_midnight, false);
+    assert.equal(legacy.theme.overlay_style, 'dark');
+    assert.equal(legacy.theme.backgrounds.default, '/local/legacy.webp');
+
+    // Legacy v1.0/v1.1 stub config (show_sunrise: false, show_midnight: false)
+    // keeps footer disabled but defaults sunrise & midnight to true so enabling footer works immediately
+    const legacyStub = normalizeConfig({
+      type: 'custom:islamic-prayer-times-card',
+      show_sunrise: false,
+      show_midnight: false,
+    });
+    assert.equal(legacyStub.sections.footer.enabled, false);
+    assert.equal(legacyStub.sections.footer.show_sunrise, true);
+    assert.equal(legacyStub.sections.footer.show_midnight, true);
+  });
+
+  it('migrates legacy flat keys cleanly without data loss when patching sections', () => {
+    const legacyCfg: IslamicPrayerTimesCardConfig = {
+      type: 'custom:islamic-prayer-times-card',
+      title: 'My Mosque',
+      hijri_offset: 1,
+      show_gregorian_date: false,
+      show_progress_bar: false,
+      show_prayer_icons: false,
+      show_sunrise: false,
+      show_midnight: false,
+      font_sizes: {
+        hijri_date: 120,
+        countdown: 130,
+        prayer_name: 110,
+        footer: 95,
+      },
+    };
+
+    // Editing only header alignment preserves title, offset, gregorian toggle, and font sizes
+    const afterHeader = patchHeaderSection(legacyCfg, { alignment: 'center' });
+    assert.equal(afterHeader.sections?.header?.alignment, 'center');
+    assert.equal(afterHeader.sections?.header?.title, 'My Mosque');
+    assert.equal(afterHeader.sections?.header?.hijri_offset, 1);
+    assert.equal(afterHeader.sections?.header?.show_gregorian, false);
+    assert.equal(afterHeader.sections?.header?.font_sizes?.hijri_date, 120);
+    assert.equal(afterHeader.title, undefined);
+    assert.equal(afterHeader.font_sizes?.hijri_date, undefined);
+
+    // Trailing space while typing a multi-word title is preserved in config (and trimmed on render)
+    const whileTyping = patchHeaderSection(afterHeader, { title: 'Prayer ' });
+    assert.equal(whileTyping.sections?.header?.title, 'Prayer ');
+    assert.equal(normalizeConfig(whileTyping).sections.header.title, 'Prayer');
+
+    // Clearing title to whitespace removes it cleanly
+    const clearedTitle = patchHeaderSection(whileTyping, { title: '   ' });
+    assert.equal(clearedTitle.sections?.header?.title, undefined);
+
+    // Editing countdown alignment preserves legacy show_progress_bar and countdown font size
+    const afterCountdown = patchCountdownSection(legacyCfg, {
+      alignment: 'end',
+    });
+    assert.equal(afterCountdown.sections?.countdown?.alignment, 'end');
+    assert.equal(afterCountdown.sections?.countdown?.show_progress_bar, false);
+    assert.equal(afterCountdown.sections?.countdown?.font_sizes?.countdown, 130);
+
+    // Editing prayers preserves legacy show_prayer_icons: false for BOTH prayers and footer
+    const afterPrayers = patchPrayersSection(legacyCfg, { enabled: true });
+    assert.equal(afterPrayers.sections?.prayers?.show_icons, false);
+    assert.equal(afterPrayers.sections?.prayers?.font_sizes?.name, 110);
+    assert.equal(afterPrayers.show_prayer_icons, undefined);
+    assert.equal(normalizeConfig(afterPrayers).sections.footer.show_icons, false);
+
+    // Enabling footer on a v1.1 stub config shows both sunrise & midnight and preserves footer font size
+    const afterFooter = patchFooterSection(legacyCfg, { enabled: true });
+    assert.equal(afterFooter.sections?.footer?.enabled, true);
+    assert.equal(afterFooter.sections?.footer?.show_sunrise, true);
+    assert.equal(afterFooter.sections?.footer?.show_midnight, true);
+    assert.equal(afterFooter.sections?.footer?.show_icons, false);
+    assert.equal(afterFooter.sections?.footer?.font_size, 95);
   });
 
   it('auto-switches backgrounds and scrim tone based on Home Assistant darkMode', () => {

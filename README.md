@@ -16,10 +16,13 @@ A production-ready custom Home Assistant Lovelace card built with **TypeScript +
 | :---: | :---: |
 | ![Horizontal English Light](images/screenshots/horizontal-en-light.png) | ![Horizontal Arabic RTL Light](images/screenshots/horizontal-ar-rtl-light.png) |
 
-<p align="center">
-  <strong>Vertical Layout</strong><br>
-  <img src="images/screenshots/vertical-en-light.png" alt="Vertical English Light" width="460" />
-</p>
+| Horizontal with Sunrise & Midnight Footer (Arabic · RTL) | Next Prayer Only Mode (Arabic · RTL) |
+| :---: | :---: |
+| ![Horizontal Arabic RTL with Footer](images/screenshots/horizontal-ar-rtl-footer.png) | ![Next Prayer Only Arabic RTL](images/screenshots/next-prayer-only-ar-rtl.png) |
+
+| Vertical Layout (Artwork Pack) | Vertical Layout (Theme-Native · Icons Off) |
+| :---: | :---: |
+| ![Vertical English Light](images/screenshots/vertical-en-light.png) | ![Vertical English Theme-Native](images/screenshots/vertical-en-native.png) |
 
 ---
 
@@ -27,8 +30,8 @@ A production-ready custom Home Assistant Lovelace card built with **TypeScript +
 
 - **Horizontal Landscape Layout (Default) + Vertical Flip Option**: Displays prayer times in a compact horizontal strip beneath a clean atmospheric hero countdown (similar in footprint to landscape dashboard cards like `energy-sky-card`), with a `layout: horizontal | vertical` option in both YAML and the Visual Editor.
 - **Zero-Config Entity Auto-Detection**: Automatically maps sensors from Home Assistant's built-in **Islamic Prayer Times** (`islamic_prayer_times`) integration (`fajr_prayer`, `sunrise_time`, `dhuhr_prayer`, `asr_prayer`, `maghrib_prayer`, `isha_prayer`, and optional `midnight_time`), while letting you override any entity ID.
-- **Live Countdown & Progress Bar**: Highlights the currently active and next upcoming prayer with a ticking `HH:MM:SS` or `HH:MM` countdown, sleek progress bar divider between prayers, and `12h`, `24h`, or automatic Home Assistant locale clock formatting.
-- **Optional Sunrise & Midnight Toggles**: Only the **5 main obligatory prayers** (Fajr, Dhuhr, Asr, Maghrib, Isha) are shown in the card tiles by default; Sunrise and Islamic Midnight can be toggled on anytime.
+- **Live Countdown & Progress Bar**: Highlights the currently active and next upcoming prayer with a battery-friendly `HH:MM` countdown (updates cleanly on minute boundaries and pauses in background tabs), sleek progress bar divider between prayers, and `12h`, `24h`, or automatic Home Assistant locale clock formatting.
+- **Structured Sections & Per-Element Customization**: Clean `sections:` YAML layout (inspired by `clock-weather-card`) with independent switches for **Header & Dates**, **Next Prayer & Countdown**, **Prayer Times** (turn off for a compact **Next Prayer Only** card), and **Sunrise & Midnight Footer** (Sunrise left, Midnight right), plus alignment controls and smooth per-element percentage font sliders (`60%–180%`, `100%` = responsive default).
 - **Automatic Home Assistant Language & Full RTL Support**: Automatically follows your Home Assistant language (`language: auto`) with built-in translations for **English (`en`)**, **Arabic (`ar`)**, **Turkish (`tr`)**, **Malay (`ms`)**, **Indonesian (`id`)**, **Urdu (`ur`)**, **French (`fr`)**, and **German (`de`)** — plus native `Intl` Hijri month localization for other locales. Right-to-left languages (Arabic, Urdu, Persian, etc.) automatically flip the entire card layout to `dir="rtl"` and mirror the background artwork so the open sky stays behind the countdown.
 - **Native Hijri Calendar & Moon-Sighting Offset**: Uses the browser's built-in `Intl.DateTimeFormat('en-u-ca-islamic-umalqura')` API (zero external calendar libraries) with localized Hijri month names and a configurable `hijri_offset` (`-2` to `+2` days).
 - **Automatic Islamic Event Detection & Themes**: Detects 5 key Islamic seasons/events from the Hijri date, displays a subtle header event pill, and switches the card artwork automatically:
@@ -41,7 +44,7 @@ A production-ready custom Home Assistant Lovelace card built with **TypeScript +
   | `islamic_new_year` | 1–10 Muharram | Islamic New Year / Muharram & Ashura / Day of Ashura (10th) |
   | `default` | All other days | *(No badge — theme-native by default)* |
 - **Built-in SVG Artwork + Custom Photo/Gradient Backgrounds**: Ships with lightweight inline SVG artwork for all 5 Islamic events plus a Home Assistant theme-native everyday look (`--ha-card-border-radius`, `--primary-color`, `--card-background-color`). Assign your own image URLs or CSS gradients per event, layered behind a configurable dark/light gradient scrim (`overlay_opacity`) and glassmorphism prayer tiles.
-- **Full Visual UI Editor**: Configure layout orientation, toggles, `hijri_offset`, `preview_event` dropdown, custom background paths, and entity overrides directly in the Home Assistant UI without writing YAML.
+- **Full Visual UI Editor**: Configure layout orientation, section toggles, alignment, per-element font sizes, `hijri_offset`, `preview_event` pills, custom background paths, and entity overrides directly in the Home Assistant UI without writing YAML.
 
 ---
 
@@ -86,7 +89,7 @@ Or add it manually in HACS:
 
 1. Edit any Home Assistant dashboard and click **+ Add Card**.
 2. Search for **Islamic Prayer Times Card** — it loads immediately in the horizontal layout with working defaults.
-3. Use the visual editor to flip between **Horizontal (Landscape)** and **Vertical (List)**, toggle Sunrise/Midnight/Arabic names, adjust `hijri_offset`, preview any Islamic event via the **Preview Islamic Event Theme** dropdown, or paste custom background URLs.
+3. Use the visual editor to flip between **Horizontal (Landscape)** and **Vertical (List)**, toggle sections (Header, Countdown, Prayer Times, Sunrise & Midnight Footer), switch languages, adjust `hijri_offset`, preview any Islamic event via the **Preview Islamic Event Theme** pills, or paste custom background URLs.
 
 ### Minimal YAML Configuration
 
@@ -98,44 +101,71 @@ type: custom:islamic-prayer-times-card
 
 ```yaml
 type: custom:islamic-prayer-times-card
-title: Prayer Times
 layout: horizontal # horizontal (default) | vertical
-show_sunrise: false # optional (only the 5 main prayers are shown by default)
-show_midnight: false # optional
-show_header: true
-show_hijri_date: true
-show_gregorian_date: true
-show_progress_bar: true
-time_format: auto # auto | 12h | 24h
-countdown_format: hh:mm:ss # hh:mm:ss | hh:mm
 language: auto # auto (follows HA) | en | ar | tr | ms | id | ur | fr | de
-hijri_offset: 0 # -2 to +2 days
-preview_event: auto # auto | default | ramadan | eid_al_fitr | hajj | eid_al_adha | islamic_new_year
-overlay_opacity: 0.30 # 0.0 to 1.0 (0.25–0.35 recommended for the bundled Material Design packs)
-overlay_style: auto # auto (follows HA light/dark) | dark | light
-font_scale: 1 # 0.8 to 1.4 (font size multiplier)
+time_format: auto # auto | 12h | 24h
 compact: false
+font_scale: 1 # 0.8 to 1.4 (global multiplier)
 
-# Optional: Custom image URLs or CSS gradients for each Islamic event
-# Copy `images/light/` and `images/dark/` into `config/www/prayer-card/`
-# For automatic light/dark switching, put light paths in `backgrounds` and dark paths in `backgrounds_dark`
-backgrounds:
-  default: /local/prayer-card/light/default.webp # or default_arch.webp | default_desert.webp | default_geometric.webp
-  ramadan: /local/prayer-card/light/ramadan.webp
-  eid_al_fitr: /local/prayer-card/light/eid_al_fitr.webp
-  hajj: /local/prayer-card/light/hajj.webp
-  eid_al_adha: /local/prayer-card/light/eid_al_adha.webp
-  islamic_new_year: /local/prayer-card/light/islamic_new_year.webp
+sections:
+  header:
+    enabled: true
+    title: Prayer Times # optional
+    alignment: end # start | center | end (omit for layout default)
+    show_hijri: true
+    show_gregorian: true
+    show_event_badge: true
+    hijri_offset: 0 # -2 to +2 days
+    font_sizes: # optional per-element % (60–180, default 100)
+      title: 100
+      hijri_date: 100
+      gregorian_date: 100
+      event_badge: 100
 
-# Optional: Dark-mode background overrides (only needed if you want different images in HA Dark Mode;
-# if omitted, `overlay_style: auto` reuses `backgrounds` with a dark scrim and white text)
-backgrounds_dark:
-  default: /local/prayer-card/dark/default.webp
-  ramadan: /local/prayer-card/dark/ramadan.webp
-  eid_al_fitr: /local/prayer-card/dark/eid_al_fitr.webp
-  hajj: /local/prayer-card/dark/hajj.webp
-  eid_al_adha: /local/prayer-card/dark/eid_al_adha.webp
-  islamic_new_year: /local/prayer-card/dark/islamic_new_year.webp
+  countdown:
+    enabled: true
+    alignment: start # start | center | end (omit for layout default)
+    show_label: true
+    show_next_prayer: true
+    show_progress_bar: true
+    font_sizes:
+      countdown: 100
+      next_prayer: 100
+
+  prayers:
+    enabled: true # set false to hide the 5 prayer boxes (Next Prayer only)
+    show_icons: true
+    font_sizes:
+      name: 100
+      time: 100
+
+  footer:
+    enabled: false # Sunrise (left) & Midnight (right) bar underneath
+    show_sunrise: true
+    show_midnight: true
+    show_icons: true
+    font_size: 100
+
+theme:
+  preview_event: auto # auto | default | ramadan | eid_al_fitr | hajj | eid_al_adha | islamic_new_year
+  overlay_style: auto # auto (follows HA light/dark) | dark | light
+  overlay_opacity: 0.30 # 0.0 to 1.0 (0.25–0.35 recommended for the bundled packs)
+  # Optional: Copy `images/light/` and `images/dark/` into `config/www/prayer-card/`
+  backgrounds:
+    default: /local/prayer-card/light/default.webp # or default_arch.webp | default_desert.webp | default_geometric.webp
+    ramadan: /local/prayer-card/light/ramadan.webp
+    eid_al_fitr: /local/prayer-card/light/eid_al_fitr.webp
+    hajj: /local/prayer-card/light/hajj.webp
+    eid_al_adha: /local/prayer-card/light/eid_al_adha.webp
+    islamic_new_year: /local/prayer-card/light/islamic_new_year.webp
+  # Optional dark-mode overrides (if omitted, `overlay_style: auto` reuses `backgrounds` with a dark scrim)
+  backgrounds_dark:
+    default: /local/prayer-card/dark/default.webp
+    ramadan: /local/prayer-card/dark/ramadan.webp
+    eid_al_fitr: /local/prayer-card/dark/eid_al_fitr.webp
+    hajj: /local/prayer-card/dark/hajj.webp
+    eid_al_adha: /local/prayer-card/dark/eid_al_adha.webp
+    islamic_new_year: /local/prayer-card/dark/islamic_new_year.webp
 
 # Optional: Override any auto-detected entity ID
 entities:
@@ -155,27 +185,19 @@ entities:
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `type` | `string` | **Required** | `custom:islamic-prayer-times-card` |
-| `title` | `string` | *(none)* | Optional card heading shown in the header. |
 | `layout` | `string` | `horizontal` | Card orientation: `horizontal` (compact landscape) or `vertical` (stacked list). |
-| `entities` | `object` | *(auto)* | Optional map of entity ID overrides (`fajr`, `sunrise`, `dhuhr`, `asr`, `maghrib`, `isha`, `midnight`). |
-| `show_sunrise` | `boolean` | `false` | Optional toggle to include the Sunrise tile/row alongside the 5 main prayers. |
-| `show_midnight` | `boolean` | `false` | Optional toggle to include the Islamic Midnight tile/row alongside the 5 main prayers. |
-| `show_header` | `boolean` | `true` | Show or hide the Hijri/Gregorian dates and event badge. |
-| `show_hijri_date` | `boolean` | `true` | Display the Hijri date in the header. |
-| `show_gregorian_date` | `boolean` | `true` | Display the Gregorian date alongside the Hijri date. |
-| `show_progress_bar` | `boolean` | `true` | Show elapsed progress bar between the current and next prayer. |
-| `time_format` | `string` | `auto` | Clock format: `auto` (HA locale), `12h`, or `24h`. |
-| `countdown_format` | `string` | `hh:mm:ss` | Live countdown timer format: `hh:mm:ss` or `hh:mm`. |
 | `language` | `string` | `auto` | UI, prayer, Hijri month & event language (`auto` follows Home Assistant, or `en`, `ar`, `tr`, `ms`, `id`, `ur`, `fr`, `de`). Automatically enables full RTL mirroring for Arabic/Urdu/RTL locales. |
-| `use_arabic_names` | `boolean` | `false` | Legacy shorthand for `language: ar` (kept for backwards compatibility). |
-| `hijri_offset` | `number` | `0` | Shift the calculated Hijri date by `-2` to `+2` days for local moon sightings. |
-| `preview_event` | `string` | `auto` | Preview any event theme at any time: `auto`, `default`, `ramadan`, `eid_al_fitr`, `hajj`, `eid_al_adha`, `islamic_new_year`. |
-| `overlay_opacity` | `number` | `0.55` | Opacity (`0`–`1`) of the readability scrim layered over event/custom backgrounds. |
-| `overlay_style` | `string` | `auto` | Scrim tone: `auto` (follows Home Assistant Light/Dark mode), `dark` (dark gradient with white text), or `light` (light gradient with dark text). |
-| `font_scale` | `number` | `1` | Font size multiplier (`0.8`–`1.4`, step `0.05`) scaling all text proportionally. |
-| `backgrounds` | `object` | `{}` | Custom image URL or CSS gradient per event key (`default`, `ramadan`, `eid_al_fitr`, `hajj`, `eid_al_adha`, `islamic_new_year`). |
-| `backgrounds_dark` | `object` | `{}` | Optional dark-mode image URL or CSS gradient overrides used when Home Assistant is in Dark Mode (falls back to `backgrounds` with a dark scrim when omitted). |
+| `time_format` | `string` | `auto` | Clock format: `auto` (HA locale), `12h`, or `24h`. |
 | `compact` | `boolean` | `false` | Reduced padding and tighter spacing for compact dashboards. |
+| `font_scale` | `number` | `1` | Global font size multiplier (`0.8`–`1.4`, step `0.05`) scaling all text proportionally. |
+| `sections.header` | `object` | `{ enabled: true }` | `enabled`, `title`, `alignment` (`start`\|`center`\|`end`), `show_hijri`, `show_gregorian`, `show_event_badge`, `hijri_offset` (`-2`..`+2`), and `font_sizes` (`title`, `hijri_date`, `gregorian_date`, `event_badge` in `%`). |
+| `sections.countdown` | `object` | `{ enabled: true }` | `enabled`, `alignment` (`start`\|`center`\|`end`), `show_label`, `show_next_prayer`, `show_progress_bar`, and `font_sizes` (`countdown`, `next_prayer` in `%`). |
+| `sections.prayers` | `object` | `{ enabled: true }` | `enabled` (set `false` for **Next Prayer Only**), `show_icons`, and `font_sizes` (`name`, `time` in `%`). |
+| `sections.footer` | `object` | `{ enabled: false }` | `enabled`, `show_sunrise` (left), `show_midnight` (right), `show_icons`, and `font_size` (`60`–`180%`). |
+| `theme` | `object` | `{ overlay_style: auto }` | `preview_event`, `overlay_style` (`auto`\|`dark`\|`light`), `overlay_opacity` (`0`–`1`), `backgrounds`, and optional `backgrounds_dark`. |
+| `entities` | `object` | *(auto)* | Optional map of entity ID overrides (`fajr`, `sunrise`, `dhuhr`, `asr`, `maghrib`, `isha`, `midnight`). |
+
+*(Legacy flat keys from `v1.0.x` / `v1.1.0` such as `show_header`, `show_sunrise`, `overlay_style`, and top-level `backgrounds` remain fully supported for backwards compatibility.)*
 
 ---
 
