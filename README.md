@@ -1,6 +1,6 @@
 # Islamic Prayer Times Card for Home Assistant
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration)
 [![GitHub Release](https://img.shields.io/github/v/release/wtmpx/ha-islamic-prayer-times-card)](https://github.com/wtmpx/ha-islamic-prayer-times-card/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -65,13 +65,11 @@ Install Home Assistant's built-in **Islamic Prayer Times** integration:
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=wtmpx&repository=ha-islamic-prayer-times-card&category=plugin)
 
-Or add it manually in HACS:
+Or install it directly from HACS:
 
 1. Open **HACS** in Home Assistant.
-2. Click the three dots (**⋮**) in the top-right corner and select **Custom repositories**.
-3. Add `https://github.com/wtmpx/ha-islamic-prayer-times-card` and choose category **Dashboard** (or **Lovelace**).
-4. Search for **Islamic Prayer Times Card** in HACS and click **Download**.
-5. Reload your browser when prompted.
+2. Search for **Islamic Prayer Times Card**.
+3. Click **Download** and reload your browser when prompted.
 
 ### Option 2: Manual Installation
 
