@@ -1,8 +1,14 @@
-# Islamic Prayer Times Card for Home Assistant
+<p align="center">
+  <img src="brand/icon.png" alt="Islamic Prayer Times Card" width="128" height="128" />
+</p>
 
-[![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration)
-[![GitHub Release](https://img.shields.io/github/v/release/wtmpx/ha-islamic-prayer-times-card)](https://github.com/wtmpx/ha-islamic-prayer-times-card/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+<h1 align="center">Islamic Prayer Times Card for Home Assistant</h1>
+
+<p align="center">
+  <a href="https://github.com/hacs/integration"><img src="https://img.shields.io/badge/HACS-Default-41BDF5.svg" alt="HACS Default" /></a>
+  <a href="https://github.com/wtmpx/ha-islamic-prayer-times-card/releases"><img src="https://img.shields.io/github/v/release/wtmpx/ha-islamic-prayer-times-card" alt="GitHub Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
+</p>
 
 > **Note:** This card was created by **Google AGY (Google Antigravity)**.
 
