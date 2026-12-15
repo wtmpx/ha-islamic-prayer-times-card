@@ -35,6 +35,7 @@ import {
   patchFooterSection,
   patchHeaderSection,
   patchPrayersSection,
+  patchThemeConfig,
 } from '../src/utils/config.js';
 import { HomeAssistant, IslamicPrayerTimesCardConfig } from '../src/types.js';
 
@@ -532,6 +533,22 @@ describe('Event backgrounds & overlay helpers', () => {
     assert.equal(afterFooter.sections?.footer?.show_midnight, true);
     assert.equal(afterFooter.sections?.footer?.show_icons, false);
     assert.equal(afterFooter.sections?.footer?.font_size, 95);
+
+    // Clearing backgrounds back to Built-in omits empty backgrounds maps cleanly
+    const withPack = patchThemeConfig(legacyCfg, {
+      backgrounds: { default: '/local/prayer-card/light/default.webp' },
+      backgrounds_dark: { default: '/local/prayer-card/dark/default.webp' },
+    });
+    assert.equal(
+      withPack.theme?.backgrounds?.default,
+      '/local/prayer-card/light/default.webp'
+    );
+    const resetBuiltin = patchThemeConfig(withPack, {
+      backgrounds: {},
+      backgrounds_dark: {},
+    });
+    assert.equal(resetBuiltin.theme?.backgrounds, undefined);
+    assert.equal(resetBuiltin.theme?.backgrounds_dark, undefined);
   });
 
   it('auto-switches backgrounds and scrim tone based on Home Assistant darkMode', () => {

@@ -377,6 +377,16 @@ export function patchThemeConfig(
     ...patch,
   };
 
+  if (merged.backgrounds && Object.keys(merged.backgrounds).length === 0) {
+    delete merged.backgrounds;
+  }
+  if (
+    merged.backgrounds_dark &&
+    Object.keys(merged.backgrounds_dark).length === 0
+  ) {
+    delete merged.backgrounds_dark;
+  }
+
   const next: IslamicPrayerTimesCardConfig = {
     ...cfg,
     theme: merged,

@@ -4,6 +4,17 @@ All notable changes to the **Islamic Prayer Times Card** for Home Assistant are 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-15
+
+### Added
+- Added custom brand icon assets (`brand/icon.png` 256×256 and `brand/icon@2x.png` 512×512) and centered icon header in `README.md`.
+
+### Changed
+- Updated HACS / Marketplace installation instructions for the default repository catalog.
+
+### Fixed
+- Pruned empty `theme.backgrounds` and `theme.backgrounds_dark` objects from generated YAML when resetting back to built-in artwork in the Visual Editor.
+
 ## [1.2.0] - 2026-12-09
 
 ### Added
